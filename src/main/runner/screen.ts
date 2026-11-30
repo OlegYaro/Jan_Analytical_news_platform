@@ -77,6 +77,9 @@ export interface Decided {
   quote: string;
   reason: string;
   confidence: 'high' | 'medium' | 'low';
+  /** Название и орган по-английски (строка «для сведения» в письме); '' если модель не дала. */
+  title_en: string;
+  issuer_en: string;
   /** Код понизил решение до `unsure` и объясняет почему. */
   downgraded?: string;
 }
@@ -91,9 +94,9 @@ export function normalizeScreenOutput(ids: readonly string[], out: ScreenOutput 
   for (const it of out?.items ?? []) if (!byId.has(it.id)) byId.set(it.id, it);
   return ids.map((id): Decided => {
     const it = byId.get(id);
-    if (!it) return { id, decision: 'unsure', points: [], quote: '', reason: 'модель не вернула решение', confidence: 'low', downgraded: 'нет в ответе' };
+    if (!it) return { id, decision: 'unsure', points: [], quote: '', reason: 'модель не вернула решение', confidence: 'low', title_en: '', issuer_en: '', downgraded: 'нет в ответе' };
     const frags = [...(fragmentsById.get(id) ?? [])];
-    const base: Decided = { id, decision: it.decision, points: it.points ?? [], quote: it.quote ?? '', reason: it.reason ?? '', confidence: it.confidence };
+    const base: Decided = { id, decision: it.decision, points: it.points ?? [], quote: it.quote ?? '', reason: it.reason ?? '', confidence: it.confidence, title_en: (it.title_en ?? '').trim(), issuer_en: (it.issuer_en ?? '').trim() };
     if (it.decision !== 'unsure' && !(it.quote && (quoteInTexts(it.quote, frags) || quoteMostlyIn(it.quote, frags)))) {
       return { ...base, decision: 'unsure', downgraded: it.quote ? 'цитата не найдена во фрагментах' : 'нет цитаты' };
     }

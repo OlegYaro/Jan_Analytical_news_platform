@@ -240,6 +240,13 @@ const FINAL_VERDICTS = new Set(['confirmed', 'unconfirmed']);
 const KEY_FIELD = /^(act\.(number|registration_number|adoption_date|registration_date|publication_date|effective_date|transition_period)|links\.|changes\b)/;
 export const isKeyField = (field: string): boolean => KEY_FIELD.test(field.trim());
 
+/** Непустые английские название и орган от экрана (пустые поля не пишутся). */
+export function enNames(d: { title_en?: string; issuer_en?: string }): { title_en?: string; issuer_en?: string } {
+  const t = (d.title_en ?? '').trim();
+  const i = (d.issuer_en ?? '').trim();
+  return { ...(t ? { title_en: t } : {}), ...(i ? { issuer_en: i } : {}) };
+}
+
 /** Обоснование возврата отброшенного (VER-02): не пустое и не «на всякий случай». */
 const GENERIC_RETURN = /^(just in case|may be relevant|might be relevant|could be relevant|possibly relevant|to be safe|на всякий случай|возможно)/i;
 export function hasReturnReason(reason: string | undefined): boolean {
@@ -928,7 +935,8 @@ class RunSession {
         if (cand.channel === 'A' || !this.screenEnabled()) {
           if (!c.acts[it.id]) markAct(this.state, code, it.id, { analyze: 'pending', rounds: 0 });
         } else {
-          this.setScreen(code, it.id, { state: 'pending' });
+          // Английские название и орган от отбора — запасной вариант для письма («не удалось проверить» модель не видит); экран уточнит.
+          this.setScreen(code, it.id, { state: 'pending', ...enNames(it) });
         }
       }
       markStage(this.state, code, 'triage', { state: 'done' });
@@ -977,7 +985,7 @@ class RunSession {
     const pending = Object.entries(c.screen ?? {}).filter(([, s]) => s.state === 'pending').map(([id]) => id);
     if (!pending.length || !prepareScreen || !screen) return;
 
-    const finish = (id: string, final: ScreenFinal, by: 'code' | 'screen' | 'confirm', reason: string, extra: { points?: string[]; quote?: string } = {}): void => {
+    const finish = (id: string, final: ScreenFinal, by: 'code' | 'screen' | 'confirm', reason: string, extra: { points?: string[]; quote?: string; title_en?: string; issuer_en?: string } = {}): void => {
       this.setScreen(code, id, { state: 'done', final, by, reason, ...extra });
       if (final === 'material' && !c.acts[id]) markAct(this.state, code, id, { analyze: 'pending', rounds: 0 });
       this.save();
@@ -1017,7 +1025,7 @@ class RunSession {
       for (const d of normalizeScreenOutput(batch.map((b) => b.cand.id), out, fragmentsOf)) {
         const a = byId.get(d.id)!;
         const next = afterScreen(a.cand, d);
-        if (next.kind === 'final') finish(d.id, next.final, 'screen', d.reason || d.decision, { points: d.points, quote: d.quote });
+        if (next.kind === 'final') finish(d.id, next.final, 'screen', d.reason || d.decision, { points: d.points, quote: d.quote, ...enNames(d) });
         else {
           doubtful.push({ cand: a.cand, prep: a.prep, first: d });
           this.log(code, 'screen_doubt', `${d.id}: ${d.decision}${d.downgraded ? ` (${d.downgraded})` : ''} — на перепроверку`, { id: d.id, decision: d.decision, downgraded: d.downgraded });
@@ -1034,7 +1042,7 @@ class RunSession {
       const out = await this.callStep(code, 'screen', undefined, true, () => screen(ctx, inputs, 'confirm'));
       for (const d of normalizeScreenOutput(batch.map((b) => b.cand.id), out, fragmentsOf)) {
         const fin = afterConfirm(d);
-        finish(d.id, fin, 'confirm', d.reason || (fin === 'material' ? 'сомнение — идёт на полный разбор' : d.decision), { points: d.points, quote: d.quote });
+        finish(d.id, fin, 'confirm', d.reason || (fin === 'material' ? 'сомнение — идёт на полный разбор' : d.decision), { points: d.points, quote: d.quote, ...enNames(d) });
       }
     }
     this.writeScreenFile(code);
@@ -1365,9 +1373,9 @@ class RunSession {
       const cand = cands.find((k) => k.id === id);
       if (!cand || s.state !== 'done') continue;
       if (s.final === 'minor') {
-        forInfo.push({ candidate_id: id, key: cand.key, title_original: cand.title_original, issuer: cand.issuer, date: cand.date, url: cand.url, reason: s.reason ?? '', points: s.points ?? [] });
+        forInfo.push({ candidate_id: id, key: cand.key, title_original: cand.title_original, issuer: cand.issuer, date: cand.date, url: cand.url, reason: s.reason ?? '', points: s.points ?? [], ...enNames(s) });
       } else if (s.final === 'no_text') {
-        unverified.push({ candidate_id: id, title_original: cand.title_original, issuer: cand.issuer, date: cand.date, url: cand.url, reason: s.reason ?? '' });
+        unverified.push({ candidate_id: id, title_original: cand.title_original, issuer: cand.issuer, date: cand.date, url: cand.url, reason: s.reason ?? '', ...enNames(s) });
       }
     }
     const screened = c.screen !== undefined;

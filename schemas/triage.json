@@ -38,6 +38,14 @@
             "type": "string",
             "maxLength": 200
           },
+          "title_en": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "issuer_en": {
+            "type": "string",
+            "maxLength": 200
+          },
           "confidence": {
             "enum": [
               "high",
@@ -51,7 +59,9 @@
           "decision",
           "reason_code",
           "reason_text",
-          "confidence"
+          "confidence",
+          "title_en",
+          "issuer_en"
         ],
         "if": {
           "type": "object",

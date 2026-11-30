@@ -82,8 +82,8 @@ const FIXTURE_FORM_ONLY: Card = {
 const TRIAGE: TriageOutput = {
   country: 'UZ',
   items: [
-    { id: 'a', decision: 'relevant', reason_code: null, reason_text: 'Amends bank regulation', confidence: 'high' },
-    { id: 'b', decision: 'irrelevant', reason_code: 'other_sector', reason_text: 'Agriculture', confidence: 'medium' },
+    { id: 'a', decision: 'relevant', reason_code: null, reason_text: 'Amends bank regulation', title_en: 'On amendments to the bank regulation', issuer_en: 'Central Bank Board', confidence: 'high' },
+    { id: 'b', decision: 'irrelevant', reason_code: 'other_sector', reason_text: 'Agriculture', title_en: '', issuer_en: '', confidence: 'medium' },
   ],
 }
 

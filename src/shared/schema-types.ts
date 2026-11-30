@@ -29,6 +29,9 @@ export interface TriageOutput {
     decision: TriageDecision
     reason_code: null | ReasonCode
     reason_text: string // ≤ 200 символов
+    /** Название и орган по-английски для relevant/borderline ('' у irrelevant): строки письма на языке отчёта. */
+    title_en?: string
+    issuer_en?: string
     confidence: 'high' | 'medium' | 'low'
   }>
 }
@@ -99,6 +102,10 @@ export interface ScreenOutput {
   mode: 'screen' | 'confirm'
   items: Array<{
     id: string
+    /** Название акта по-английски (для строк «для сведения» в письме на языке отчёта); ≤ 300 символов. */
+    title_en?: string
+    /** Орган-издатель по-английски; '' если органа нет. ≤ 200 символов. */
+    issuer_en?: string
     decision: ScreenDecision
     points: string[] // ≤ 5
     quote: string // дословно из переданных фрагментов, ≤ 300 символов; пусто только при unsure без текста

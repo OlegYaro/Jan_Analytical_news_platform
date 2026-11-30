@@ -50,6 +50,9 @@ export interface ScreenRun {
   /** Пункты акта и цитата, на которые опирался экран (для письма и архива). */
   points?: string[]
   quote?: string
+  /** Название и орган по-английски от экрана (строка «для сведения» в письме на языке отчёта). */
+  title_en?: string
+  issuer_en?: string
 }
 
 export interface Usage {

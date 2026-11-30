@@ -313,7 +313,7 @@ test('T-8 на боевых исполнителях: доля окна из п�
     calls.push(opts.invocation.stage);
     let output: unknown;
     if (opts.invocation.stage === 'triage') {
-      const items = (input['candidates'] as Candidate[]).map((c) => ({ id: c.id, decision: 'irrelevant' as const, reason_code: 'other_sector' as const, reason_text: 'r', confidence: 'high' as const }));
+      const items = (input['candidates'] as Candidate[]).map((c) => ({ id: c.id, decision: 'irrelevant' as const, reason_code: 'other_sector' as const, reason_text: 'r', title_en: '', issuer_en: '', confidence: 'high' as const }));
       output = { country: 'UZ', items } satisfies TriageOutput;
     } else {
       output = { country: 'UZ', cards: [], returned: [], watched_acts_check: [] };

@@ -50,7 +50,7 @@ test('нормализация: unsure без цитаты допустим; п�
 });
 
 test('после экрана: none у прочих органов окончательно, у финансовых и общих — на перепроверку', () => {
-  const d = (decision: Decided['decision']): Decided => ({ id: 'a', decision, points: [], quote: 'q', reason: '', confidence: 'high' });
+  const d = (decision: Decided['decision']): Decided => ({ id: 'a', decision, points: [], quote: 'q', reason: '', confidence: 'high', title_en: '', issuer_en: '' });
   assert.deepEqual(afterScreen({ issuerClass: 3 }, d('none')), { kind: 'final', final: 'dropped' });
   assert.deepEqual(afterScreen({ issuerClass: 1 }, d('none')), { kind: 'confirm' });
   assert.deepEqual(afterScreen({ issuerClass: 2 }, d('none')), { kind: 'confirm' });
@@ -60,7 +60,7 @@ test('после экрана: none у прочих органов оконча�
 });
 
 test('после перепроверки: сомнение идёт дальше на разбор', () => {
-  const d = (decision: Decided['decision']): Decided => ({ id: 'a', decision, points: [], quote: 'q', reason: '', confidence: 'low' });
+  const d = (decision: Decided['decision']): Decided => ({ id: 'a', decision, points: [], quote: 'q', reason: '', confidence: 'low', title_en: '', issuer_en: '' });
   assert.equal(afterConfirm(d('unsure')), 'material');
   assert.equal(afterConfirm(d('material')), 'material');
   assert.equal(afterConfirm(d('none')), 'dropped');
@@ -81,4 +81,13 @@ test('нормализация: цитата с опечаткой в оконч
   const f = new Map([['a', ['Tashqi iqtisodiy faoliyatda mahsulotlarning eksport va importini miqdoriy cheklovlar orqali tartibga solish']]]);
   const [d] = normalizeScreenOutput(['a'], { country: 'UZ', mode: 'confirm', items: [{ id: 'a', decision: 'none', points: [], quote: 'eksport va importi miqdoriy cheklovlar orqali tartibga', reason: 'quota', confidence: 'high' }] }, f);
   assert.equal(d.decision, 'none');
+});
+
+test('нормализация: английские название и орган экрана проходят с обрезкой пробелов; нет в ответе — пусто', () => {
+  const it = { ...item('a', 'minor', frags.get('a')![0]!.slice(0, 20)), title_en: '  On bank cash rules ', issuer_en: 'Central Bank Board' };
+  const r = normalizeScreenOutput(['a', 'b'], out([it]), frags);
+  assert.equal(r[0].title_en, 'On bank cash rules');
+  assert.equal(r[0].issuer_en, 'Central Bank Board');
+  assert.equal(r[1].title_en, '');
+  assert.equal(r[1].issuer_en, '');
 });

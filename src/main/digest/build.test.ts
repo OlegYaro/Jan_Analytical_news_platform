@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { buildDigest, collectTranslatable, headlineRu, requisites, type DigestInput } from './build.ts'
+import { buildDigest, collectTranslatable, headlineRu, isRussianText, requisites, type DigestInput } from './build.ts'
 import type { Card } from '../../shared/schema-types.ts'
 import type { CountryResult, ResultItem } from '../../shared/pipeline-types.ts'
 
@@ -229,4 +229,62 @@ test('T-7: перевод с подменённым числом отвергн�
   const d = buildDigest(input(), { lang: 'ru', translate: (s) => translations[s] ?? s })
   assert.match(d.text, /🔴 п\. 2 прил\. — Authorization requests and payment messages/)
   assert.doesNotMatch(d.text, /3 видам/)
+})
+
+// «Для сведения» на языке отчёта: название и орган — английские от экрана (en) или их перевод (ru); ссылка остаётся.
+const infoEn = {
+  candidate_id: 'x1', key: 'k', title_original: 'Naqd pul muomalasiga doir yoʻriqnomani tasdiqlash haqida',
+  issuer: 'Oʻzbekiston Respublikasi Markaziy banki boshqaruvining', date: '2026-11-17', url: 'https://lex.uz/docs/8602667',
+  reason: 'Operational cash-handling rules for banks.', points: [],
+  title_en: 'On approval of the instruction on cash circulation', issuer_en: 'Central Bank Board',
+}
+
+test('en: «для сведения» — английские название и орган вместо оригинала, ссылка на оригинал', () => {
+  const inp = input({ countries: [{ ...input().countries[0]!, result: result({ for_information: [infoEn] }) }] })
+  const d = buildDigest(inp, { lang: 'en' })
+  assert.match(d.text, /· Operational cash-handling rules for banks — On approval of the instruction on cash circulation — Central Bank Board, 17\.11\.2026 — https:\/\/lex\.uz\/docs\/8602667/)
+  assert.doesNotMatch(d.text, /Naqd pul|Markaziy banki/)
+})
+
+test('ru: «для сведения» — нерусский оригинал заменяется переводом, русский оригинал остаётся; без перевода — английский', () => {
+  const ruIssuer = { ...infoEn, candidate_id: 'x2', issuer: 'Правления Центрального банка Республики Узбекистан' }
+  const inp = input({ countries: [{ ...input().countries[0]!, result: result({ for_information: [infoEn, ruIssuer] }) }] })
+  assert.deepEqual(collectTranslatable(inp), ['Operational cash-handling rules for banks.', 'On approval of the instruction on cash circulation', 'Central Bank Board'])
+  const dict: Record<string, string> = {
+    'Operational cash-handling rules for banks.': 'Операционные правила работы банков с наличными.',
+    'On approval of the instruction on cash circulation': 'Об утверждении инструкции о налично-денежном обращении',
+    'Central Bank Board': 'Правление ЦБ',
+  }
+  const d = buildDigest(inp, { lang: 'ru', translate: (s) => dict[s] ?? s })
+  assert.match(d.text, /· Операционные правила работы банков с наличными — Об утверждении инструкции о налично-денежном обращении — Правление ЦБ, 17\.11\.2026 — https:\/\/lex\.uz\/docs\/8602667/)
+  assert.match(d.text, /— Правления Центрального банка Республики Узбекистан, 17\.11\.2026/)
+  assert.doesNotMatch(d.text, /Naqd pul|Markaziy banki/)
+  const noTr = buildDigest(inp, { lang: 'ru' })
+  assert.match(noTr.text, /On approval of the instruction on cash circulation — Central Bank Board/)
+})
+
+test('ru: русское название оригинала не переводится туда-обратно; старый прогон без title_en — оригинал', () => {
+  const ru = { ...infoEn, title_original: 'Об утверждении Инструкции об организации налично-денежного обращения' }
+  const old = { ...infoEn, candidate_id: 'x3', title_en: undefined, issuer_en: undefined }
+  const inp = input({ countries: [{ ...input().countries[0]!, result: result({ for_information: [ru, old] }) }] })
+  const d = buildDigest(inp, { lang: 'ru', translate: (s) => `RU(${s})` })
+  assert.match(d.text, /— Об утверждении Инструкции об организации налично-денежного обращения — RU\(Central Bank Board\)/)
+  assert.match(d.text, /— Naqd pul muomalasiga doir yoʻriqnomani tasdiqlash haqida — Oʻzbekiston Respublikasi Markaziy banki boshqaruvining/)
+})
+
+test('isRussianText: русский — да; узбекский, казахский, монгольский, латиница — нет', () => {
+  assert.equal(isRussianText('Правления Центрального банка'), true)
+  assert.equal(isRussianText('Ўзбекистон Республикаси Марказий банки'), false)
+  assert.equal(isRussianText('Қазақстан Республикасының Ұлттық Банкі'), false)
+  assert.equal(isRussianText('Монгол банкны Ерөнхийлөгч'), false)
+  assert.equal(isRussianText('Markaziy bank'), false)
+})
+
+test('«не удалось проверить» на языке письма: en — английское название, ru — перевод; причина — как раньше', () => {
+  const unv = [{ candidate_id: 'u1', title_original: 'Hukumat qarorlariga oʻzgartirish kiritish toʻgʻrisida', issuer: '', date: '', url: 'https://lex.uz/docs/9', reason: 'текста акта на сайте нет (возможно, только PDF-скан)', title_en: 'On amendments to government resolutions' }]
+  const inp = input({ countries: [{ ...input().countries[0]!, result: result({ for_information: [], unverified: unv }) }] })
+  assert.match(buildDigest(inp, { lang: 'en' }).text, /· On amendments to government resolutions — .+ — https:\/\/lex\.uz\/docs\/9/)
+  const ru = buildDigest(inp, { lang: 'ru', translate: (s) => (s === 'On amendments to government resolutions' ? 'О внесении изменений в постановления правительства' : s) })
+  assert.match(ru.text, /· О внесении изменений в постановления правительства — текста акта на сайте нет/)
+  assert.doesNotMatch(ru.text, /Hukumat/)
 })

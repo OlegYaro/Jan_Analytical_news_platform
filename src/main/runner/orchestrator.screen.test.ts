@@ -175,6 +175,23 @@ test('(б) нет текста или страница не открылась �
   );
 });
 
+test('(б) английские название и орган от отбора доходят до «не удалось проверить» и «для сведения» (экран их не дал)', async () => {
+  const h = screenHarness({
+    candidates: { UZ: [c1('p1'), c1('m1')] },
+    triage: (_ctx, cands) =>
+      ok('triage', {
+        country: 'UZ',
+        items: cands.map((c) => ({ id: c.id, decision: 'relevant' as const, reason_code: null, reason_text: 'r', title_en: `On ${c.id} rules`, issuer_en: 'Central Bank Board', confidence: 'high' as const })),
+      }),
+    prep: (c) => (c.id === 'p1' ? { ok: true, prep: { hasText: false, textSource: 'none', termCount: 0, fragments: [], message: 'PDF не прочитан' } } : { ok: true, prep: textPrep(c.id) }),
+    decide: () => 'minor',
+  });
+  const { r } = await run(h);
+  const res = readResult(r);
+  assert.deepEqual(res.unverified!.map((u) => [u.candidate_id, u.title_en, u.issuer_en]), [['p1', 'On p1 rules', 'Central Bank Board']]);
+  assert.deepEqual(res.for_information!.map((f) => [f.candidate_id, f.title_en, f.issuer_en]), [['m1', 'On m1 rules', 'Central Bank Board']]);
+});
+
 // ---------------------------------------------------------------------------------------------
 // (в) material → анализ; minor → «для сведения»
 // ---------------------------------------------------------------------------------------------

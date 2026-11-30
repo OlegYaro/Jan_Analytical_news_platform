@@ -338,7 +338,7 @@ function fakeRun(handler: (stage: string, input: Record<string, unknown>, n: num
 
 const relevant = (input: Record<string, unknown>): TriageOutput => ({
   country: 'UZ',
-  items: (input['candidates'] as Array<{ id: string }>).map((c) => ({ id: c.id, decision: 'relevant', reason_code: null, reason_text: 'Amends CB governance regulation', confidence: 'high' })),
+  items: (input['candidates'] as Array<{ id: string }>).map((c) => ({ id: c.id, decision: 'relevant', reason_code: null, reason_text: 'Amends CB governance regulation', title_en: 'On amendments to the corporate governance regulation', issuer_en: 'Central Bank Board', confidence: 'high' })),
 });
 
 test('runGoldenLive (заглушка вместо claude): отбор → анализ на снимках эталона → цитаты → 100%, без сети', async () => {
@@ -380,6 +380,8 @@ test('T-14 (сквозной, боевые исполнители): подмен
       // Экран по тексту (канал Б, орган — ЦБ): material, цитата — дословно из переданного фрагмента.
       const items = (input['candidates'] as Array<{ id: string; fragments: string[] }>).map((c) => ({
         id: c.id,
+        title_en: 'On amendments to the Regulation on corporate governance in commercial banks',
+        issuer_en: 'Central Bank Board',
         decision: 'material' as const,
         points: ['p. 8'],
         quote: c.fragments[0]!.slice(0, 300),

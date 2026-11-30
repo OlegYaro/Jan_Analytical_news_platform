@@ -22,6 +22,7 @@ The input file (path given in the prompt) contains:
 - **Missing a relevant act is worse than passing an irrelevant one.** When in doubt → `borderline`. But do not use `borderline` as a lazy default: when the title clearly names another sector or a matter with no financial link, say `irrelevant`.
 - Every candidate in the input must appear exactly once in the output.
 - Channel A candidates (new edition of a watched act) are always `relevant`.
+- `title_en` and `issuer_en`: for `relevant` and `borderline`, the title (`title_original`) translated into plain English (≤ 300 characters; if an English title is given in the input, use it) and the issuing body in plain English as a name (≤ 200 characters, for example "Central Bank Board", "Cabinet of Ministers"; empty if there is no issuer). Keep every number, date and act number exactly as in the source; do not add facts. For `irrelevant` both are empty strings.
 
 # Steps
 1. Read the input file.

@@ -240,11 +240,11 @@ export function getCountryRun(workspaceDir: string, runId: string, code: string,
   // «Для сведения» проверку по полям не проходит и пометки «⚠ не подтверждено» в письме не получает: confirmed = true.
   for (const it of arr<NonNullable<CountryResult['for_information']>[number]>(result?.for_information)) {
     if (!it || typeof it.candidate_id !== 'string') continue;
-    findings.push({ candidateId: it.candidate_id, title: str(it.title_original) || it.candidate_id, url: str(it.url), level: 'for_info', confirmed: true, disputedFields: [], reason: str(it.reason), ...fp(it.candidate_id) });
+    findings.push({ candidateId: it.candidate_id, title: str(it.title_en) || str(it.title_original) || it.candidate_id, url: str(it.url), level: 'for_info', confirmed: true, disputedFields: [], reason: str(it.reason), ...fp(it.candidate_id) });
   }
   for (const it of arr<NonNullable<CountryResult['unverified']>[number]>(result?.unverified)) {
     if (!it || typeof it.candidate_id !== 'string') continue;
-    findings.push({ candidateId: it.candidate_id, title: str(it.title_original) || it.candidate_id, url: str(it.url), level: 'unverified', confirmed: false, disputedFields: [], reason: str(it.reason), ...fp(it.candidate_id) });
+    findings.push({ candidateId: it.candidate_id, title: str(it.title_en) || str(it.title_original) || it.candidate_id, url: str(it.url), level: 'unverified', confirmed: false, disputedFields: [], reason: str(it.reason), ...fp(it.candidate_id) });
   }
 
   // Отброшенные: отбор по названию, экран по тексту (модель или код), журнал отправленного и дубли (код).

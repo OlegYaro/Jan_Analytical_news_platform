@@ -110,3 +110,10 @@ test('ссылки не http(s) не становятся кликабельны
   assert.match(md, /- Current version: `javascript:alert\(1\)`/)
   assert.doesNotMatch(md, /<javascript:/)
 })
+
+test('«для сведения»: английские название и орган от экрана, оригинал названия строкой ниже', () => {
+  const info = [{ candidate_id: 'x1', key: 'k', title_original: 'Hisoblar toʻgʻrisida', issuer: 'Markaziy bank boshqaruvining', date: '2026-10-01', url: 'https://lex.uz/docs/1', reason: 'Minor.', points: [], title_en: 'On accounts', issuer_en: 'Central Bank Board' }]
+  const md = buildCountryReport(country({ for_information: info }), 'en')
+  assert.match(md, /- \*\*On accounts\*\* — Central Bank Board, 01\.10\.2026 — <https:\/\/lex\.uz\/docs\/1>/)
+  assert.match(md, /  - Original title: Hisoblar toʻgʻrisida/)
+})

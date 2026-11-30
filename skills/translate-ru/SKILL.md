@@ -4,12 +4,12 @@ description: Translate short English fragments of the verified RegWatch e-mail d
 ---
 
 # Purpose
-Translate each short English fragment of the finished, verified digest (act topics, one-line summaries of changes, one-line notes on minor acts) into faithful Russian.
+Translate each short English fragment of the finished, verified digest (act topics, one-line summaries of changes, one-line notes on minor acts, English titles and issuing bodies of minor acts) into faithful Russian.
 
 # Input
 The input file (path given in the prompt) contains:
 - `glossary` — an object: English term → fixed Russian translation. Always use these translations.
-- `items[]` — `id` and `text`: one English fragment each (a short topic of 3–8 words, or one to three sentences). Fragments are independent; there is no surrounding document.
+- `items[]` — `id` and `text`: one English fragment each (a short topic of 3–8 words, an act title, the name of an issuing body, or one to three sentences). Fragments are independent; there is no surrounding document.
 
 # Rules
 - You are one step of an automated pipeline. Do only this step. Do not plan further steps.
@@ -20,7 +20,7 @@ The input file (path given in the prompt) contains:
 - Return your answer only as the structured output defined by the schema. No prose outside it.
 - **Translate only.** Do not add, remove, shorten, explain or re-evaluate anything. One fragment in → one Russian fragment out with the same meaning and the same amount of detail.
 - Keep **every** number, date, act number, registration number, point/paragraph number, percentage, amount, URL and quote exactly as in the source: the same digits in the same format (`24/2` stays `24/2`, `3254-2` stays `3254-2`, `13.01.2027` stays `13.01.2027`, `2027-01-13` stays `2027-01-13`, `50¹` stays `50¹`). Do not write numbers as words and words as numbers ("three months" → «три месяца», not «3 месяца»; "3 months" → «3 месяца»). Do not add numbers that are not in the source.
-- Text in quotation marks or in a language other than English (Uzbek, Russian, Kazakh, …) stays untranslated, exactly as written.
+- Text in a language other than English (Uzbek, Russian, Kazakh, …) stays untranslated, exactly as written, even in quotation marks. English text in quotation marks (for example the title of an amended act inside an act title) is translated like the rest; keep the quotation marks as «…».
 - Abbreviations: "CB" → «ЦБ», "AML/CFT" → «ПОД/ФТ», "MoJ" → «МЮ»; other abbreviations (ABM, IPO, P2P) stay as written.
 - Use the glossary; for other terms use standard Russian legal and banking terminology. Prefer short, plain business Russian.
 - Do not use Markdown, bullets, headings or quotation marks that are not in the source. Keep the fragment one paragraph.

@@ -29,6 +29,8 @@ interface TriageOutput {
     reason_code: null | 'other_sector' | 'personnel_appointment' | 'individual_decision'
                | 'not_regulatory' | 'duplicate_of_other_candidate' | 'outside_date_window'
     reason_text: string            // ≤ 200 символов
+    title_en: string               // название по-английски (≤ 300) для relevant/borderline; '' у irrelevant
+    issuer_en: string              // орган по-английски (≤ 200); '' у irrelevant или без органа
     confidence: 'high' | 'medium' | 'low'
   }>
 }
@@ -47,6 +49,8 @@ interface ScreenOutput {
   mode: 'screen' | 'confirm'
   items: Array<{
     id: string
+    title_en: string                 // название акта по-английски (≤ 300); для строки «Для сведения» на языке письма
+    issuer_en: string                // орган по-английски (≤ 200); '' если органа во входе нет
     decision: 'material' | 'minor' | 'none' | 'unsure'
     points: string[]                 // ≤ 5 пунктов акта (номер пункта/статьи + суть), англ.
     quote: string                    // ровно одна дословная цитата из переданных фрагментов, язык оригинала, ≤ 300 символов; '' только при unsure без текста
@@ -55,7 +59,7 @@ interface ScreenOutput {
   }>
 }
 ```
-Код проверяет: множество `id` = входному (HAL-04); `quote` найдена среди фрагментов входа (иначе решение трактуется как `unsure`); `none` при `issuer_class ∈ {1,2}` обязан пройти режим `confirm`; итог пакета пишется в `screen.json` (поля `final_decision`, `confirmed_by` добавляет код).
+Код проверяет: множество `id` = входному (HAL-04); `quote` найдена среди фрагментов входа (иначе решение трактуется как `unsure`); `none` при `issuer_class ∈ {1,2}` обязан пройти режим `confirm`; итог пакета пишется в `screen.json` (поля `final_decision`, `confirmed_by` добавляет код). `title_en`/`issuer_en` переходят в строку `for_information` итога страны (`result.json`). Те же поля даёт `/triage` (§2, для relevant/borderline): запасной вариант, если экран их не дал, и единственный источник для `unverified` (их решает код без модели).
 
 ## 3. `card.json` (ответ `/analyze-act`)
 

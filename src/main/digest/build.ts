@@ -427,12 +427,34 @@ export function forInfoTopic(f: ForInfoItem): string {
   return (f.reason ?? '').trim() || (f.points?.[0] ?? '').trim()
 }
 
+/**
+ * Русский текст (кириллица без латиницы и без букв казахского, киргизского, таджикского, узбекского, монгольского
+ * алфавитов): в русском письме такой оригинал остаётся как есть — это официальное название.
+ */
+export function isRussianText(s: string): boolean {
+  return /[А-Яа-яЁё]/.test(s) && !/[A-Za-z]/.test(s) && !/[ӘәҒғҚқҢңӨөҰұҮүҺһІіӢӣӮӯҲҳҶҷЎў]/.test(s)
+}
+
+/**
+ * Название или орган «для сведения» на языке письма (ссылка на оригинал остаётся в строке):
+ * en — английский вариант экрана; ru — русский оригинал как есть, иначе перевод английского варианта.
+ * Нет английского варианта (старый прогон) — оригинал.
+ */
+function inLetterLang(original: string, en: string | undefined, x: Ctx): string {
+  const e = (en ?? '').trim()
+  if (!e) return original
+  if (x.lang === 'en') return e
+  return isRussianText(original) ? original : x.tr(e)
+}
+
 function infoLine(f: ForInfoItem, x: Ctx): Line {
   const topic = forInfoTopic(f)
   // Точка в конце предложения перед « — » лишняя; переводится фрагмент целиком (как в collectTranslatable).
   const head = topic ? `${x.tr(topic).replace(/[.\s]+$/u, '')} — ` : ''
-  const meta = [f.issuer, f.date ? fmtDate(f.date, x.L) : ''].filter(Boolean).join(', ')
-  const parts: Part[] = [`· ${head}${f.title_original} — ${meta} — `]
+  // Порядок вызовов = порядок в строке (collectTranslatable отдаёт фрагменты в порядке письма).
+  const title = inLetterLang(f.title_original, f.title_en, x)
+  const meta = [inLetterLang(f.issuer, f.issuer_en, x), f.date ? fmtDate(f.date, x.L) : ''].filter(Boolean).join(', ')
+  const parts: Part[] = [`· ${head}${title} — ${meta} — `]
   const href = safeHref(f.url)
   parts.push(href ? { t: href, href } : f.url || x.L.notFound)
   return { parts, style: 'bullet' }
@@ -446,7 +468,8 @@ function unverifiedReason(u: UnverifiedItem, x: Ctx): string {
 }
 
 function unverifiedLine(u: UnverifiedItem, x: Ctx): Line {
-  const parts: Part[] = [`· ${u.title_original} — ${unverifiedReason(u, x)} — `]
+  const title = inLetterLang(u.title_original, u.title_en, x)
+  const parts: Part[] = [`· ${title} — ${unverifiedReason(u, x)} — `]
   const href = safeHref(u.url)
   parts.push(href ? { t: href, href } : u.url || x.L.notFound)
   return { parts, style: 'bullet' }

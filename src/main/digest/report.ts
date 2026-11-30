@@ -326,8 +326,11 @@ export function buildCountryReport(country: DigestCountry, lang: DigestLang = 'e
   if (info.length) {
     out.push(`## ${L.forInfo}`, '')
     for (const f of info) {
-      const meta = [f.issuer, f.date ? dmy(f.date) : ''].filter(Boolean).map(oneLine).join(', ')
-      out.push(`- **${oneLine(f.title_original)}**${meta ? ` — ${meta}` : ''} — ${link(f.url, L)}`)
+      // Название и орган — английские от экрана (исходный отчёт по-английски), оригинал названия — строкой ниже.
+      const titleEn = (f.title_en ?? '').trim()
+      const meta = [(f.issuer_en ?? '').trim() || f.issuer, f.date ? dmy(f.date) : ''].filter(Boolean).map(oneLine).join(', ')
+      out.push(`- **${oneLine(titleEn || f.title_original)}**${meta ? ` — ${meta}` : ''} — ${link(f.url, L)}`)
+      if (titleEn && f.title_original?.trim()) out.push(`  - ${L.titleOriginal}: ${oneLine(f.title_original)}`)
       if (f.reason?.trim()) out.push(`  - ${oneLine(f.reason)}`)
       if (f.points?.length) out.push(`  - ${L.points}: ${f.points.map(oneLine).join('; ')}`)
     }
@@ -337,9 +340,12 @@ export function buildCountryReport(country: DigestCountry, lang: DigestLang = 'e
   if (unv.length) {
     out.push(`## ${L.unverified}`, '')
     for (const u of unv) {
-      const meta = [u.issuer, u.date ? dmy(u.date) : ''].filter(Boolean).map(oneLine).join(', ')
+      const titleEn = (u.title_en ?? '').trim()
+      const meta = [(u.issuer_en ?? '').trim() || u.issuer, u.date ? dmy(u.date) : ''].filter(Boolean).map(oneLine).join(', ')
       const reason = u.reason?.trim() ? (lang === 'en' ? translateMsg(u.reason, 'en') : u.reason) : L.unknown
-      out.push(`- **${oneLine(u.title_original)}**${meta ? ` — ${meta}` : ''} — ${link(u.url, L)}`, `  - ${L.reason}: ${oneLine(reason)}`)
+      out.push(`- **${oneLine(titleEn || u.title_original)}**${meta ? ` — ${meta}` : ''} — ${link(u.url, L)}`)
+      if (titleEn && u.title_original?.trim()) out.push(`  - ${L.titleOriginal}: ${oneLine(u.title_original)}`)
+      out.push(`  - ${L.reason}: ${oneLine(reason)}`)
     }
     out.push('')
   }

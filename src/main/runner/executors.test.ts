@@ -138,6 +138,8 @@ const decideAll = (input: Record<string, unknown>, decision: 'relevant' | 'irrel
       decision,
       reason_code: decision === 'irrelevant' ? ('other_sector' as const) : null,
       reason_text: 'r',
+      title_en: decision === 'irrelevant' ? '' : `Title of ${c.id} in English`,
+      issuer_en: decision === 'irrelevant' ? '' : 'Central Bank Board',
       confidence: 'high' as const,
     })),
 });
@@ -741,6 +743,8 @@ function screenAnswer(input: Record<string, unknown>, decide: (id: string) => 'm
     assert.ok(c.fragments.length > 0 && c.fragments[0]!.length > 0, `${c.id}: во входе экрана есть фрагменты текста`);
     return {
       id: c.id,
+      title_en: `Title of ${c.id} in English`,
+      issuer_en: 'Central Bank Board',
       decision: decide(c.id),
       points: ['p. 1'],
       quote: c.fragments[0]!.slice(0, 300),
@@ -848,6 +852,9 @@ test('оркестратор с боевыми исполнителями: сб�
   const result = JSON.parse(readFileSync(join(r.runDir, 'UZ', 'result.json'), 'utf8'));
   assert.deepEqual(result.items.map((x: { candidate_id: string }) => x.candidate_id), ['a1', 'b1', 'b5']);
   assert.deepEqual(result.for_information.map((x: { candidate_id: string }) => x.candidate_id), ['b3']);
+  // Строка «для сведения» несёт английские название и орган от экрана (письмо на языке отчёта).
+  assert.equal(result.for_information[0].title_en, 'Title of b3 in English');
+  assert.equal(result.for_information[0].issuer_en, 'Central Bank Board');
   assert.deepEqual(result.unverified, []);
   const screenFile = JSON.parse(readFileSync(join(r.runDir, 'UZ', 'screen.json'), 'utf8'));
   assert.equal(screenFile.items.length, 4);
