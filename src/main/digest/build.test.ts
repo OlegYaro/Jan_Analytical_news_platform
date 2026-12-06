@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { buildDigest, collectTranslatable, headlineRu, isRussianText, requisites, type DigestInput } from './build.ts'
+import { buildDigest, collectTranslatable, firstSentence, headlineRu, isRussianText, requisites, whyFragments, type DigestInput } from './build.ts'
 import type { Card } from '../../shared/schema-types.ts'
 import type { CountryResult, ResultItem } from '../../shared/pipeline-types.ts'
 
@@ -116,7 +116,7 @@ test('подвал: проверено N из N, сбои, оговорки', ()
   assert.match(d.text, /перевод неофициальный/)
 })
 
-test('HTML: экранирование, кликабельные ссылки, ширина 640, опасные ссылки не href', () => {
+test('HTML: экранирование, кликабельные ссылки, широкое письмо, опасные ссылки не href', () => {
   const evil = { candidate_id: 'e', key: 'k', title_original: '<script>alert(1)</script> & "x"', issuer: 'I', date: '2026-10-01', url: 'javascript:alert(1)', reason: 'r', points: [] }
   const ok = { ...evil, candidate_id: 'o', title_original: 'ok', url: 'https://lex.uz/a?b=1&c=2' }
   const d = buildDigest(input({ countries: [{ code: 'UZ', nameRu: 'Узб<>', result: result({ for_information: [evil, ok] }), cards: {} }] }))
@@ -124,7 +124,8 @@ test('HTML: экранирование, кликабельные ссылки, �
   assert.match(d.html, /&lt;script&gt;alert\(1\)&lt;\/script&gt; &amp; &quot;x&quot;/)
   assert.doesNotMatch(d.html, /href="javascript/)
   assert.match(d.html, /<a href="https:\/\/lex\.uz\/a\?b=1&amp;c=2"/)
-  assert.match(d.html, /max-width:640px/)
+  assert.match(d.html, /max-width:1100px;width:100%/)
+  assert.doesNotMatch(d.html, /max-width:640px|background:#f4f4f4/)
   assert.match(d.html, /Узб&lt;&gt;/)
 })
 
@@ -202,7 +203,7 @@ test('collectTranslatable: уникальные английские фрагм�
   }
   const list = collectTranslatable(input({ countries: [uz, kz] }))
   const tops = c24.changes.filter((c) => c.significance === 'significant').map((c) => c.summary_en)
-  assert.deepEqual(list, [...tops, 'Fee caps for card payments', 'Point 2: deposit forms'])
+  assert.deepEqual(list, [...tops, ...whyFragments(c24), 'Fee caps for card payments', 'Point 2: deposit forms'])
   assert.equal(new Set(list).size, list.length)
   assert.ok(!list.some((s) => /[А-Яа-я]/.test(s)))
   // Ровно то, что спрашивает сборка.
@@ -287,4 +288,108 @@ test('«не удалось проверить» на языке письма: e
   const ru = buildDigest(inp, { lang: 'ru', translate: (s) => (s === 'On amendments to government resolutions' ? 'О внесении изменений в постановления правительства' : s) })
   assert.match(ru.text, /· О внесении изменений в постановления правительства — текста акта на сайте нет/)
   assert.doesNotMatch(ru.text, /Hukumat/)
+})
+
+// ---------- HTML-таблица: № и название · суть и значимость · опубликован / вступает · ссылка ----------
+
+/** Ячейки строк таблицы как текст (теги сняты), чтобы проверять колонки по порядку. */
+function tableRows(html: string): string[][] {
+  return [...html.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((m) =>
+    [...m[1]!.matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/g)].map((c) => c[1]!.replace(/<\/div>/g, ' | ').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').trim()),
+  )
+}
+
+test('таблица en: заголовки колонок и строка эталона 24/2 по колонкам', () => {
+  const d = buildDigest(input(), { lang: 'en' })
+  const rows = tableRows(d.html)
+  assert.deepEqual(rows[0], ['No. and title of the act', 'What changes', 'Why it matters for a PE investor in local banks', 'Published / effective', 'Link'])
+  const [act, changes, why, dates, link] = rows[1]!
+  assert.match(act!, /^On amendments and additions to the Regulation on Corporate Governance in Commercial Banks \| CB Board resolution No\. 24\/2 of 17\.09\.2026, MoJ reg\. No\. 3254-2 of 09\.10\.2026 \| Amends Regulation reg\. No\. 3254\. \|/)
+  // Главное списком с пунктом в скобках, итог по важности словами — без значков 🔴🟠⚪.
+  assert.match(changes!, /^Key changes: \| • Audit committee[^|]*\(Annex item 7 \(para 16\)\)/)
+  assert.match(changes!, /\| Amended points: 10; of 8 analysed, 3 important, 4 less important, 1 technical \|$/)
+  assert.doesNotMatch(changes!, /[🔴🟠⚪]/u)
+  // Важность словом и почему важно для инвестора (старая карточка без why_it_matters — причины значимости).
+  assert.equal(why, 'High importance | Constrains board committee composition and control rights. | Affects board structure and control at systemically important banks. |')
+  assert.match(dates!, /^Published: 12\.10\.2026 \| Effective: 13\.01\.2027 \| no transition period/)
+  assert.match(link!, /^Act text \| Current version \| New version/)
+  assert.match(d.html, /<a href="https:\/\/www\.lex\.uz\/docs\/-4888804\?ONDATE=13\.01\.2027" style="color:#1a56b0;">New version<\/a>/)
+  // Строки «для сведения» и «не удалось проверить» — в той же таблице, уровень — в колонке «почему важно».
+  assert.deepEqual(rows[3], ['Hisoblar | ЦБ |', 'minor |', 'For information |', 'Date: 01.10.2026 |', 'Act text |'])
+  assert.match(rows[4]![2]!, /^Could not be verified \|$/)
+  assert.equal(rows.length, 5, 'заголовок + 2 существенных + 1 для сведения + 1 не проверено')
+})
+
+test('таблица ru: подписи колонок по-русски, тема и строки 🔴 через перевод; текстовая версия — прежний список', () => {
+  const d = buildDigest(input(), { lang: 'ru', translate: (s) => (s.startsWith('Audit committee') ? 'Комитет по аудиту: …' : s) })
+  const rows = tableRows(d.html)
+  assert.deepEqual(rows[0], ['№ и название акта', 'Что меняется', 'Почему это важно для PE-инвестора в местные банки', 'Опубликован / вступает', 'Ссылка'])
+  assert.match(rows[1]![0]!, /^Корпоративное управление в банках \| Пост\. Правления ЦБ № 24\/2/)
+  assert.match(rows[1]![1]!, /^Главное: \| • Комитет по аудиту: … \(п\. 16\)/)
+  assert.match(rows[1]![1]!, /Изменённых пунктов: 10; из 8 разобранных важных 3, менее важных 4, технических 1/)
+  assert.match(rows[1]![2]!, /^Высокая важность \| /)
+  assert.match(rows[1]![3]!, /^Опубл\.: 12\.10\.2026 \| Вступает: 13\.01\.2027 \| переходного периода нет/)
+  assert.match(d.text, /\nДля сведения\n· minor — Hisoblar/)
+})
+
+test('таблица: без важных изменений — «Средняя важность» и до двух менее важных, первым предложением', () => {
+  const mid: Card = { ...c24, top_changes: [], changes: c24.changes.map((ch) => ({ ...ch, significance: ch.significance === 'significant' ? 'less_significant' : ch.significance })) }
+  const d = buildDigest(input({ countries: [{ ...input().countries[0]!, result: result({ items: [item(mid)] }), cards: { [mid.candidate_id]: mid } }] }), { lang: 'en' })
+  const cell = tableRows(d.html)[1]![1]!
+  assert.match(cell, /^Key changes: \| • /)
+  assert.equal((cell.match(/• /g) ?? []).length, 2)
+  // Значимых нет — важность «средняя», объяснение из одной причины менее значимого изменения.
+  assert.match(tableRows(d.html)[1]![2]!, /^Medium importance \| [^|]+ \|$/)
+})
+
+test('порядок: сначала «Высокая важность», затем «Средняя», затем «для сведения» и «не удалось проверить»', () => {
+  const mid: Card = { ...c24, candidate_id: 'mid', top_changes: [], headline: 'Mid act', changes: c24.changes.map((ch) => ({ ...ch, significance: ch.significance === 'significant' ? 'less_significant' : ch.significance })) }
+  const base = input().countries[0]!
+  // Средний акт найден первым — в письме он всё равно ниже обоих важных.
+  const inp = input({ countries: [{ ...base, result: { ...base.result, items: [item(mid), item(c24), item(c22)] }, cards: { ...base.cards, mid } }] })
+  const rows = tableRows(buildDigest(inp, { lang: 'en' }).html).slice(1)
+  assert.deepEqual(rows.map((r) => r[2]!.split(' |')[0]), ['High importance', 'High importance', 'Medium importance', 'For information', 'Could not be verified'])
+  assert.match(rows[0]![0]!, /^On amendments and additions to the Regulation on Corporate Governance/)
+  assert.match(rows[2]![0]!, /^Mid act/)
+  // Текстовая версия — в том же порядке.
+  const text = buildDigest(inp, { lang: 'en' }).text
+  assert.ok(text.indexOf('No. 24/2') < text.indexOf('No. 22/4'))
+  assert.ok(text.indexOf('No. 22/4') < text.indexOf('Mid act'))
+})
+
+test('почему важно: why_it_matters карточки — в колонку и в текст (с переводом); своя точка зрения — общий заголовок', () => {
+  const own: Card = { ...c24, why_it_matters: 'Independent board seats limit how much control a majority investor keeps.' }
+  const inp = input({ countries: [{ ...input().countries[0]!, result: result({ items: [item(own)] }), cards: { [own.candidate_id]: own } }] })
+  assert.deepEqual(whyFragments(own), ['Independent board seats limit how much control a majority investor keeps.'])
+  const en = buildDigest(inp, { lang: 'en' })
+  assert.equal(tableRows(en.html)[1]![2], 'High importance | Independent board seats limit how much control a majority investor keeps. |')
+  assert.match(en.text, /\nWhy it matters: Independent board seats limit/)
+  assert.ok(collectTranslatable(inp).includes('Independent board seats limit how much control a majority investor keeps.'))
+  const ru = buildDigest(inp, { lang: 'ru', translate: (s) => (s.startsWith('Independent board') ? 'Независимые члены совета ограничивают контроль мажоритарного инвестора.' : s) })
+  assert.match(ru.text, /\nПочему важно: Независимые члены совета ограничивают контроль/)
+  assert.match(tableRows(ru.html)[1]![2]!, /^Высокая важность \| Независимые члены совета/)
+  const custom = buildDigest({ ...inp, customPerspective: true }, { lang: 'en' })
+  assert.equal(tableRows(custom.html)[0]![2], 'Why it matters for you')
+  assert.equal(tableRows(buildDigest({ ...inp, customPerspective: true }, { lang: 'ru' }).html)[0]![2], 'Почему это важно для вас')
+  // Нет ни поля, ни причин значимости — объяснения нет (только плашка).
+  const bare: Card = { ...c24, why_it_matters: undefined, changes: c24.changes.map((ch) => ({ ...ch, significance: 'not_significant' as const })) }
+  assert.deepEqual(whyFragments(bare), [])
+})
+
+test('firstSentence: первое предложение; длинное — по слову с «…»', () => {
+  assert.equal(firstSentence('Issuer disclosure is rewritten. Deadlines: 2 weeks.'), 'Issuer disclosure is rewritten.')
+  assert.equal(firstSentence('Rows 2.2-2.9 are restated; Account 22414 is added.'), 'Rows 2.2-2.9 are restated.')
+  assert.equal(firstSentence('Point 3.2 changes nothing'), 'Point 3.2 changes nothing')
+  const long = firstSentence('word '.repeat(80))
+  assert.ok(long.length <= 221 && long.endsWith('…'))
+})
+
+test('за период: заголовок и тема с датами; без находок — «изменений не найдено»', () => {
+  const d = buildDigest(input({ period: { from: '2026-10-01', to: '2026-10-31' } }), { lang: 'ru' })
+  assert.match(d.subject, /^RegWatch, период 01\.10\.2026–31\.10\.2026: UZ — 2 существенных/)
+  assert.match(d.text, /^RegWatch — проверка за период 01\.10\.2026–31\.10\.2026\n/)
+  const empty = buildDigest(input({ countries: [], period: { from: '2026-10-01', to: '2026-10-31' } }), { lang: 'en' })
+  assert.equal(empty.subject, 'RegWatch, period 01.10.2026–31.10.2026: no changes')
+  assert.match(empty.html, /No changes found in the period\./)
+  assert.equal(empty.hasContent, false)
 })

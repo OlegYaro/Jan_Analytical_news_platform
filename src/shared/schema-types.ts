@@ -63,6 +63,8 @@ export interface Card {
     summary_en: string
     implementation_difficulty: 'low' | 'medium' | 'high'
   }>
+  /** 1–2 предложения: почему акт важен для perspective (колонка письма). Нет в старых карточках: запасной вариант из significance_reason. */
+  why_it_matters?: string
   stage: ActStage
   update_of: null | { ledger_key: string; what_changed: string }
   amends: {

@@ -187,6 +187,8 @@ export interface StartOptions {
   /** Гейт почты (evaluateGate): без проверенной почты запускается только dry_run (CFG-14). */
   gate: GateStatus;
   windowOverride?: { from: ISODate; to: ISODate };
+  /** «За период»: прислать письмо с результатом (по умолчанию да). */
+  sendEmail?: boolean;
   /** «Проверить сейчас» одну страну (RUN-02). */
   onlyCountries?: string[];
   skillsHash?: string;
@@ -1455,6 +1457,7 @@ export class Orchestrator {
         countries: active.map((c) => ({ code: c.code, window: computeWindow(ws, c.code, opts.settings, now, opts.windowOverride) })),
         skillsHash: opts.skillsHash ?? '',
         ...(opts.windowOverride ? { windowOverride: opts.windowOverride } : {}),
+        ...(opts.sendEmail !== undefined ? { sendEmail: opts.sendEmail } : {}),
         now,
       });
     });

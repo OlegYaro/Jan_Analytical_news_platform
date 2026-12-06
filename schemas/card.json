@@ -336,6 +336,10 @@
           "implementation_difficulty"
         ]
       }
+    },
+    "why_it_matters": {
+      "type": "string",
+      "maxLength": 400
     }
   },
   "required": [

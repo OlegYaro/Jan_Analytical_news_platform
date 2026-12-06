@@ -8,8 +8,9 @@
 // - both_two: два письма одной группы; журнал пишется один раз — после первой успешной отправки любого из
 //   них (содержание одинаковое, получатель его уже увидел; второе письмо продолжает свои повторы);
 // - both_one: одно письмо, сверху русская версия, ниже английская;
-// - пробный прогон и «за период» (dry_run, backfill): письмо и отчёты кладутся в папку прогона, письмо не
-//   уходит, журнал и last_success не пишутся, счётчики сбоев (COV-06) не меняются;
+// - пробный прогон и «за период» (dry_run, backfill): письмо и отчёты кладутся в папку прогона, журнал
+//   отправленного не пишется, счётчики сбоев (COV-06) не меняются; пробный прогон письмо не шлёт, «за период» —
+//   шлёт, если стоит флажок «Прислать письмо» (по умолчанию стоит; run.json send_email), даже без находок.
 // - идемпотентность: письма прогона имеют id `<runId>:<kind>:<lang>`; повторный вызов (после сбоя/перезапуска)
 //   письма заново не собирает и не ставит, а только дообрабатывает очередь; счётчики сбоев помнят runId.
 import { existsSync, readFileSync } from 'node:fs';
@@ -18,8 +19,9 @@ import type { CommitItem, CountryResult, RunReport } from '../../shared/pipeline
 import type { MailStatusDto, RunMode, RunState } from '../../shared/run-types.ts';
 import type { Card } from '../../shared/schema-types.ts';
 import type { Country, Settings, UiLanguage } from '../../shared/types.ts';
+import { DEFAULT_PERSPECTIVE } from '../../shared/types.ts';
 import { appendLog } from '../archive.ts';
-import { buildDigest, collectTranslatable, hasFindings } from '../digest/build.ts';
+import { buildDigest, collectTranslatable, hasFindings, LETTER_MAX_WIDTH, letterShell } from '../digest/build.ts';
 import type { DigestCountry, DigestInput, DigestOutput } from '../digest/build.ts';
 import type { DigestLang, TranslateFn, TranslateResult } from '../digest/contracts.ts';
 import { buildCountryReport } from '../digest/report.ts';
@@ -157,7 +159,7 @@ const bodyInner = (html: string): string => {
 
 /** both_one: одно письмо — сверху русская версия, ниже английская. */
 export function combineLetters(ru: DigestOutput, en: DigestOutput): DigestOutput {
-  const sep = '<hr style="margin:24px auto;max-width:640px;border:0;border-top:3px solid #999;">\n';
+  const sep = `<hr style="margin:24px 0;max-width:${LETTER_MAX_WIDTH}px;border:0;border-top:3px solid #999;">\n`;
   const i = ru.html.lastIndexOf('</body>');
   const html = i >= 0 ? ru.html.slice(0, i) + sep + bodyInner(en.html) + ru.html.slice(i) : ru.html + sep + en.html;
   const text = `${ru.text.replace(/\n*$/, '\n')}\n${'—'.repeat(24)}\nEnglish version\n\n${en.text}`;
@@ -202,13 +204,11 @@ export function buildFailureAlert(
     : `Checked ${checked.ok} of ${checked.total} countries · No changes found in the other countries · Details in the app`;
   const text = [heading, '', intro, ...lines, '', what, '', foot].join('\n') + '\n';
   const p = (s: string, style = 'margin:4px 0;font-size:14px;line-height:1.4;') => `<p style="${style}">${esc(s)}</p>`;
-  const html =
-    `<!doctype html>\n<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
-    `<title>${esc(heading)}</title></head>\n<body style="margin:0;padding:0;background:#f4f4f4;">` +
-    '<div style="max-width:640px;margin:0 auto;padding:16px;background:#ffffff;font-family:-apple-system,Helvetica,Arial,sans-serif;color:#111;">\n' +
-    `<h1 style="margin:0 0 8px;font-size:20px;">${esc(heading)}</h1>\n` +
-    [p(intro), ...lines.map((l) => p(l, 'margin:3px 0 3px 8px;font-size:14px;line-height:1.4;color:#b45309;')), p(what), p(foot, 'margin:12px 0 4px;font-size:12px;color:#666;')].join('\n') +
-    '\n</div></body></html>';
+  const html = letterShell(
+    heading,
+    lang,
+    [p(intro), ...lines.map((l) => p(l, 'margin:3px 0 3px 8px;font-size:14px;line-height:1.4;color:#b45309;')), p(what), p(foot, 'margin:12px 0 4px;font-size:12px;color:#666;')].join('\n'),
+  );
   return { subject, html, text, hasContent: true };
 }
 
@@ -262,7 +262,7 @@ export function noticeText(n: FinalizeNotice, L: UiLanguage): { title: string; b
   }
   if (n.mail === 'failed') parts.push(mt(L, 'Письмо не отправлено — откройте RegWatch.', 'The e-mail was not sent — open RegWatch.'));
   else if (n.mail === 'queued') parts.push(mt(L, 'Письмо пока не ушло, повторим через 15 минут.', 'The e-mail has not gone out yet; will retry in 15 minutes.'));
-  else if (trial && n.changes.length > 0) parts.push(mt(L, 'Письмо не отправлялось — результат в приложении.', 'No e-mail was sent — see the result in the app.'));
+  else if (trial && n.mail === 'preview' && n.changes.length > 0) parts.push(mt(L, 'Письмо не отправлялось — результат в приложении.', 'No e-mail was sent — see the result in the app.'));
   return { title: n.failed.length > 0 && n.changes.length === 0 ? mt(L, 'RegWatch: сбой проверки', 'RegWatch: check failure') : title, body: prefix + parts.join(' ') };
 }
 
@@ -408,7 +408,10 @@ export function createFinalize(deps: FinalizeDeps): (report: RunReport) => Promi
     const names = new Map(deps.getCountries().map((c) => [c.code, c]));
     const log = (event: string, text: string, data: Record<string, unknown> = {}): void => runLog(runDir, now(), event, text, data);
     const real = shouldWriteLedger(s.mode);
-    log('finalize_start', real ? 'Шаги дайджеста и отправки начаты' : 'Шаги дайджеста начаты (письмо в этом режиме не отправляется)', { mode: s.mode });
+    // «За период» с флажком «Прислать письмо»: письмо уходит, но журнал отправленного не пишется (ретро-режим).
+    const periodMail = s.mode === 'backfill' && s.send_email === true;
+    const sends = real || periodMail;
+    log('finalize_start', sends ? 'Шаги дайджеста и отправки начаты' : 'Шаги дайджеста начаты (письмо в этом режиме не отправляется)', { mode: s.mode });
 
     // ---- итоги стран ----
     const byCode = new Map(report.countries.map((c) => [c.country, c]));
@@ -430,6 +433,8 @@ export function createFinalize(deps: FinalizeDeps): (report: RunReport) => Promi
       countries: report.countries.filter((c) => !isFailed(c.status)).map((c) => digestCountry(c, names)),
       checked: { ok: okCodes.length, total: outcomes.length },
       failures: failedOutcomes.map((o) => ({ code: o.code, nameRu: names.get(o.code)?.name ?? o.code, reason: o.error ?? o.status })),
+      ...(s.mode === 'backfill' && s.window_override ? { period: s.window_override } : {}),
+      ...(settings.perspective.trim() !== DEFAULT_PERSPECTIVE ? { customPerspective: true } : {}),
     };
     const shown = input.countries.filter(hasFindings);
     const notice = (mail: FinalizeNotice['mail'], err?: { ru?: string; en?: string }): FinalizeNotice => ({
@@ -451,7 +456,7 @@ export function createFinalize(deps: FinalizeDeps): (report: RunReport) => Promi
 
     // ---- повтор finalize того же прогона: письма уже в очереди — только дообработать ----
     const file = outboxFile(ws);
-    if (real) {
+    if (sends) {
       const existing = outboxEntriesFor(file, s.id);
       if (existing.length > 0 || (s.email && s.email.state !== 'not_needed')) {
         log('finalize_resume', 'Письма этого прогона уже в очереди — заново не собираются, только дообработка очереди');
@@ -514,7 +519,8 @@ export function createFinalize(deps: FinalizeDeps): (report: RunReport) => Promi
     s.digest = { en: true, ru: needRu ? (hasContent ? (complete ? 'done' : 'blocked') : 'not_needed') : 'not_needed' };
 
     // Письма: дайджест, если есть находки; иначе — письмо о сбое (COV-06), если нужно.
-    const kind: OutboxEntry['kind'] | null = hasContent ? 'digest' : alerts.length > 0 ? 'failure_alert' : null;
+    // «За период» с письмом: дайджест всегда — пользователь сам попросил итог, «изменений нет» тоже ответ.
+    const kind: OutboxEntry['kind'] | null = hasContent || periodMail ? 'digest' : alerts.length > 0 ? 'failure_alert' : null;
     const letters: Array<{ lang: OutboxLang; out: DigestOutput }> = [];
     for (const l of langs) {
       if (kind === 'failure_alert') {
@@ -549,13 +555,13 @@ export function createFinalize(deps: FinalizeDeps): (report: RunReport) => Promi
       log('finalize_digest_error', `Не удалось записать дайджест в архив: ${e instanceof Error ? e.message : String(e)}`);
     }
 
-    // ---- пробный прогон и «за период»: письма нет, журнала нет ----
+    // ---- пробный прогон и «за период»: журнала нет; письмо — только «за период» с флажком ----
     if (!real) {
-      s.email = { state: 'not_needed', attempts: 0 };
+      if (!periodMail) s.email = { state: 'not_needed', attempts: 0 };
       // «За период» двигает окно страны, только если период непрерывно продолжает проверенное: начинается не позже
       // того дня, с которого начнётся следующая обычная проверка. Иначе между ними остался бы непроверенный
-      // промежуток, а находки периода письмом не приходят. Отметка ставится на день `to` (день to следующая
-      // проверка просмотрит ещё раз — журнал за период не пишется, зато ничего не теряется). dry_run окно не меняет.
+      // промежуток. Отметка ставится на день `to` (день to следующая проверка просмотрит ещё раз — журнал за
+      // период не пишется, зато ничего не теряется). dry_run окно не меняет. Письмо на окна не влияет.
       if (s.mode === 'backfill') {
         const marks: Record<string, string> = {};
         const skipped: Record<string, string> = {};
@@ -567,21 +573,26 @@ export function createFinalize(deps: FinalizeDeps): (report: RunReport) => Promi
           else skipped[code] = `период начинается ${w.from}, позже начала следующей проверки ${nextFrom}`;
         }
         markLastSuccess(ws, marks);
-        log('finalize_done', 'Проверка за период: письмо не отправляется, журнал не меняется; окно сдвинуто только у стран, где период продолжает проверенное', {
-          checked: Object.keys(marks),
-          not_counted: skipped,
-        });
+        log(
+          periodMail ? 'finalize_period' : 'finalize_done',
+          periodMail
+            ? 'Проверка за период: письмо отправляется, журнал не меняется; окно сдвинуто только у стран, где период продолжает проверенное'
+            : 'Проверка за период: письмо не отправляется (выключено), журнал не меняется; окно сдвинуто только у стран, где период продолжает проверенное',
+          { checked: Object.keys(marks), not_counted: skipped },
+        );
       } else {
         log('finalize_done', 'Пробный режим: письмо не отправляется, журнал отправленного и окна стран не меняются');
       }
-      tell(notice('preview'));
-      return;
+      if (!periodMail) {
+        tell(notice('preview'));
+        return;
+      }
     }
 
-    // ---- COMMIT без письма: страны без находок засчитываются сразу ----
+    // ---- COMMIT без письма: страны без находок засчитываются сразу (только обычные прогоны) ----
     const at = s.started_at;
     const shownCodes = new Set(hasContent ? shown.map((c) => c.code) : []);
-    markLastSuccess(ws, Object.fromEntries(okCodes.filter((c) => !shownCodes.has(c)).map((c) => [c, at])));
+    if (real) markLastSuccess(ws, Object.fromEntries(okCodes.filter((c) => !shownCodes.has(c)).map((c) => [c, at])));
 
     if (!kind) {
       s.email = { state: 'not_needed', attempts: 0 };
@@ -593,7 +604,8 @@ export function createFinalize(deps: FinalizeDeps): (report: RunReport) => Promi
     // ---- SEND: в очередь и сразу попытка ----
     const commit: Record<string, CommitItem[]> = {};
     const checked: Record<string, string> = {};
-    if (kind === 'digest') {
+    // «За период»: журнал отправленного и окна стран после отправки не трогаются (окна уже решены выше).
+    if (kind === 'digest' && real) {
       for (const c of report.countries) {
         if (!shownCodes.has(c.country)) continue;
         checked[c.country] = at;

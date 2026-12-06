@@ -48,6 +48,8 @@ export function Home({ settings, gate, goTo }: Props) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [periodError, setPeriodError] = useState('');
+  // «Прислать письмо с результатом» — по умолчанию включено.
+  const [periodMail, setPeriodMail] = useState(true);
   const [countries, setCountries] = useState<Country[] | null>(null);
 
   useEffect(() => {
@@ -94,7 +96,7 @@ export function Home({ settings, gate, goTo }: Props) {
     }
     setPeriodError('');
     setPeriodOpen(false);
-    await start('backfill', { window: w });
+    await start('backfill', { window: w, sendEmail: periodMail });
   };
 
   const now = new Date();
@@ -170,6 +172,10 @@ export function Home({ settings, gate, goTo }: Props) {
               {tr.period.to} <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
             </label>
           </div>
+          <label className="run-period-mail">
+            <input type="checkbox" checked={periodMail} onChange={(e) => setPeriodMail(e.target.checked)} /> {tr.period.sendEmail}
+          </label>
+          <p className="muted">{periodMail ? tr.period.mailOn : tr.period.mailOff}</p>
           {periodError && <p className="error">{periodError}</p>}
           <div className="cty-actions">
             <button type="button" onClick={() => setPeriodOpen(false)}>{tr.period.cancel}</button>

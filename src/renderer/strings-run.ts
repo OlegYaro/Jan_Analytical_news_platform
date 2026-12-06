@@ -66,7 +66,10 @@ const ru = {
   },
   period: {
     title: 'Проверить за период',
-    hint: 'Проверка за прошедшие даты. Письмо не придёт, журнал отправленного не меняется — находки смотрите в приложении. Страна считается проверенной до конца периода, только если период начинается не позже дня, с которого пойдёт следующая обычная проверка (иначе остался бы непроверенный промежуток и дата не сдвигается). Последний день периода следующая проверка просмотрит ещё раз.',
+    hint: 'Проверка за прошедшие даты. Журнал отправленного не меняется: акты периода могут прийти ещё раз в обычной проверке, если попадут в её даты. Страна считается проверенной до конца периода, только если период начинается не позже дня, с которого пойдёт следующая обычная проверка (иначе остался бы непроверенный промежуток и дата не сдвигается). Последний день периода следующая проверка просмотрит ещё раз.',
+    sendEmail: 'Прислать письмо с результатом',
+    mailOn: 'Письмо придёт на адреса из настроек, даже если изменений за период нет. Находки также видны в приложении.',
+    mailOff: 'Письмо не придёт — находки смотрите в приложении.',
     from: 'С',
     to: 'По',
     go: 'Проверить',
@@ -157,7 +160,10 @@ const en: Widen<typeof ru> = {
   },
   period: {
     title: 'Check a period',
-    hint: 'A check for past dates. No email is sent and the log of sent items does not change — see the findings in the app. The country counts as checked up to the end of the period only if the period starts no later than the day the next regular check would start from (otherwise a gap would remain and the date does not move). The next check looks at the last day of the period again.',
+    hint: 'A check for past dates. The log of sent items does not change: acts of the period may come again in a regular check if they fall within its dates. The country counts as checked up to the end of the period only if the period starts no later than the day the next regular check would start from (otherwise a gap would remain and the date does not move). The next check looks at the last day of the period again.',
+    sendEmail: 'Send the result by e-mail',
+    mailOn: 'The e-mail goes to the addresses in Settings, even if nothing changed in the period. The findings are also shown in the app.',
+    mailOff: 'No e-mail will be sent — see the findings in the app.',
     from: 'From',
     to: 'To',
     go: 'Check',

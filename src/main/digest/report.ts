@@ -6,7 +6,7 @@
 import type { Card, Fact } from '../../shared/schema-types.ts'
 import type { ResultItem } from '../../shared/pipeline-types.ts'
 import { translateMsg } from '../runner/messages-en.ts'
-import { headlineEn, significanceCounts, type DigestCountry } from './build.ts'
+import { headlineEn, significanceCounts, whyFragments, type DigestCountry } from './build.ts'
 import type { DigestLang } from './contracts.ts'
 
 interface RL {
@@ -18,6 +18,7 @@ interface RL {
   update: (date: string, why: string) => string
   unconfirmed: (fields: string[]) => string
   confirmed: (rounds: number) => string
+  why: string
   requisites: string
   type: string
   issuer: string
@@ -79,6 +80,7 @@ const EN: RL = {
   update: (d, w) => `🔄 Update, first reported ${d}${w ? ` (${w})` : ''}`,
   unconfirmed: (f) => `⚠ unconfirmed${f.length ? `: fields ${f.join(', ')}` : ''}`,
   confirmed: (r) => `Verified (rounds: ${r})`,
+  why: 'Why it matters',
   requisites: 'Act details',
   type: 'Type',
   issuer: 'Issuer',
@@ -142,6 +144,7 @@ const RU: RL = {
   update: (d, w) => `🔄 Обновление, впервые сообщали ${d}${w ? ` (${w})` : ''}`,
   unconfirmed: (f) => `⚠ не подтверждено${f.length ? `: поля ${f.join(', ')}` : ''}`,
   confirmed: (r) => `Проверено (кругов: ${r})`,
+  why: 'Почему важно',
   requisites: 'Реквизиты',
   type: 'Вид',
   issuer: 'Орган',
@@ -236,6 +239,8 @@ function cardSection(n: number, item: ResultItem, card: Card | undefined, L: RL)
   out.push(`## ${n}. ${oneLine(headlineEn(card) || L.unknown)}`, '')
   if (item.kind === 'update') out.push(L.update(item.first_reported_at ? dmy(item.first_reported_at) : L.unknown, item.update_reason ?? ''), '')
   out.push(item.confirmed ? L.confirmed(item.rounds) : L.unconfirmed(item.disputed_fields), '')
+  const why = whyFragments(card)
+  if (why.length > 0) out.push(`**${L.why}:** ${oneLine(why.join(' '))}`, '')
 
   out.push(`### ${L.requisites}`, '')
   out.push(

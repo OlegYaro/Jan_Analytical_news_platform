@@ -23,6 +23,8 @@ export interface CreateRunOptions {
   countries: { code: string; window: { from: ISODate; to: ISODate } }[];
   skillsHash: string;
   windowOverride?: { from: ISODate; to: ISODate };
+  /** «За период»: прислать письмо с результатом (по умолчанию да). */
+  sendEmail?: boolean;
   now: Date;
 }
 
@@ -71,6 +73,7 @@ export function createRun(opts: CreateRunOptions): { dir: string; state: RunStat
     mode: opts.mode,
     started_at: opts.now.toISOString(),
     ...(opts.windowOverride ? { window_override: opts.windowOverride } : {}),
+    ...(opts.mode === 'backfill' ? { send_email: opts.sendEmail !== false } : {}),
     skills_hash: opts.skillsHash,
     countries,
   };

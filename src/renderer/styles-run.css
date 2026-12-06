@@ -12,4 +12,5 @@
 .run-usage { margin: 0; padding-left: 18px; }
 .run-actions-msg { margin: 4px 0; }
 .run-period { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
-.run-period input { font: inherit; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+.run-period-mail { display: flex; gap: 8px; align-items: center; margin: 10px 0 2px; }
+.run-period input {font: inherit; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }

@@ -66,11 +66,18 @@ function world(patch: Partial<Settings> = {}, extra: Partial<FinalizeDeps> = {})
 type Ok = Extract<StartResult, { ok: true }>;
 
 /** Один прогон оркестратора с finalize; время прогона сдвигается на сутки каждый раз (разные папки прогонов). */
-async function runOnce(w: World, o: HarnessOptions, mode: 'manual' | 'dry_run' | 'scheduled' | 'backfill' = 'manual', codes = ['UZ'], windowOverride?: { from: string; to: string }): Promise<Ok> {
+async function runOnce(w: World, o: HarnessOptions, mode: 'manual' | 'dry_run' | 'scheduled' | 'backfill' = 'manual', codes = ['UZ'], windowOverride?: { from: string; to: string }, sendEmail?: boolean): Promise<Ok> {
   w.clock.t = new Date(w.clock.t.getTime() + 24 * 3600_000);
   const h = makeHarness(o);
   const orch = new Orchestrator({ executors: h.executors, now: () => w.clock.t, finalize: createFinalize(w.deps) });
-  const r = await orch.start({ mode, countries: codes.map((c) => country(c)), settings: w.settings, gate: OPEN_GATE, ...(windowOverride ? { windowOverride } : {}) });
+  const r = await orch.start({
+    mode,
+    countries: codes.map((c) => country(c)),
+    settings: w.settings,
+    gate: OPEN_GATE,
+    ...(windowOverride ? { windowOverride } : {}),
+    ...(sendEmail !== undefined ? { sendEmail } : {}),
+  });
   assert.ok(r && r.ok, JSON.stringify(r));
   return r as Ok;
 }
@@ -135,15 +142,38 @@ test('пробный прогон: дайджест и отчёты в папк�
   assert.match(n.body, /^Пробная проверка\. Есть изменения: UZ — 1 существенный/);
 });
 
-test('«за период»: письма и журнала нет, но страна засчитана проверенной до конца окна', async () => {
+test('«за период» с выключенным письмом: письма и журнала нет, но страна засчитана проверенной до конца окна', async () => {
   const w = world();
-  const r = await runOnce(w, { candidates: { UZ: [cand('u1')] } }, 'backfill', ['UZ'], { from: '2026-10-01', to: '2026-10-31' });
+  const r = await runOnce(w, { candidates: { UZ: [cand('u1')] } }, 'backfill', ['UZ'], { from: '2026-10-01', to: '2026-10-31' }, false);
   assert.equal(w.sent.length, 0);
   assert.equal(existsSync(outboxFile(w.ws)), false);
   assert.deepEqual(loadLedger(w.ws, 'UZ'), []);
+  assert.equal(loadRun(r.runDir).send_email, false);
   assert.equal(loadRun(r.runDir).email?.state, 'not_needed');
+  assert.equal(w.notices[0]?.mail, 'preview');
   const next = computeWindow(w.ws, 'UZ', w.settings, new Date(2026, 10, 25, 8, 0));
   assert.equal(next.from, '2026-10-31');
+});
+
+test('«за период» по умолчанию: письмо с периодом в теме уходит, журнал не пишется, окно — по правилам периода', async () => {
+  const w = world();
+  const r = await runOnce(w, { candidates: { UZ: [cand('u1')] } }, 'backfill', ['UZ'], { from: '2026-10-01', to: '2026-10-31' });
+  assert.equal(loadRun(r.runDir).send_email, true);
+  assert.equal(w.sent.length, 1);
+  assert.equal(w.sent[0]!.subject, 'RegWatch, period 01.10.2026–31.10.2026: UZ — 1 material');
+  assert.match(w.sent[0]!.html, /period check 01\.10\.2026–31\.10\.2026/);
+  assert.equal(loadRun(r.runDir).email?.state, 'sent');
+  assert.deepEqual(loadLedger(w.ws, 'UZ'), [], 'журнал отправленного в ретро-режиме не пишется');
+  assert.equal(computeWindow(w.ws, 'UZ', w.settings, new Date(2026, 10, 25, 8, 0)).from, '2026-10-31');
+  assert.equal(w.notices[0]?.mail, 'sent');
+});
+
+test('«за период» без находок: письмо «изменений нет» всё равно приходит', async () => {
+  const w = world();
+  await runOnce(w, { candidates: { UZ: [] } }, 'backfill', ['UZ'], { from: '2026-10-01', to: '2026-10-31' });
+  assert.equal(w.sent.length, 1);
+  assert.equal(w.sent[0]!.subject, 'RegWatch, period 01.10.2026–31.10.2026: no changes');
+  assert.match(w.sent[0]!.text, /No changes found in the period\./);
 });
 
 test('«за период» с разрывом после последней проверки: окно не сдвигается', async () => {

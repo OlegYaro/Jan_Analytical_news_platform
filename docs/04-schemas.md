@@ -89,6 +89,7 @@ interface Card {
     summary_en: string             // одна строка
     implementation_difficulty: 'low' | 'medium' | 'high'
   }>                               // длина ≤ 3
+  why_it_matters: string           // 1–2 предложения (англ., ≤ 400): почему важно для perspective; без доказательства (ANA-11)
   stage: 'draft' | 'adopted' | 'registered' | 'published' | 'in_force'
   update_of: null | { ledger_key: string; what_changed: string }
   amends: {

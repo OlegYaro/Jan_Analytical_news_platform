@@ -89,6 +89,8 @@ export interface RunState {
   started_at: string
   finished_at?: string
   window_override?: { from: ISODate; to: ISODate }
+  /** «За период»: прислать письмо с результатом. Нет поля (старый прогон) — письма нет. */
+  send_email?: boolean
   skills_hash: string
   countries: Record<string, CountryRun>
   digest?: { en: boolean; ru: 'pending' | 'done' | 'blocked' | 'not_needed' }
@@ -165,6 +167,8 @@ export type RunStartMode = 'manual' | 'dry_run' | 'backfill'
 export interface RunStartOptions {
   /** Для «за период»: границы окна, YYYY-MM-DD. */
   window?: { from: ISODate; to: ISODate }
+  /** Для «за период»: прислать письмо с результатом (по умолчанию да). */
+  sendEmail?: boolean
   /** «Проверить сейчас» только эти страны. */
   countries?: string[]
 }

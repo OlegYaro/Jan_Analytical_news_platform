@@ -198,6 +198,7 @@ export function createRunController(deps: RunControllerDeps): RunController {
         settings: deps.getSettings(),
         gate,
         ...(mode === 'backfill' && opts.window ? { windowOverride: opts.window } : {}),
+        ...(mode === 'backfill' && typeof opts.sendEmail === 'boolean' ? { sendEmail: opts.sendEmail } : {}),
         ...(opts.countries?.length ? { onlyCountries: opts.countries } : {}),
         ...(skillsHash ? { skillsHash } : {}),
       })

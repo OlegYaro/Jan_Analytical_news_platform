@@ -52,6 +52,7 @@ Schema: `card.json`. Keep summaries short and factual.
 For the e-mail summary also fill:
 - `headline` — the subject of the act in 3–5 English words (for example "Corporate governance in banks", "Retail payments switch"); a topic, not a sentence.
 - `top_changes` — up to 3 of the most important changes for the `perspective`, chosen from `changes` (give the change number `n`, its `location`, a one-line `summary_en` and `implementation_difficulty`). Take `significant` ones first. Empty if there are no significant changes.
+- `why_it_matters` — always fill. One or two short English sentences (≤ 400 characters) answering "why does this act matter for the `perspective`?" (by default: a PE investor holding stakes in local banks). Name the concrete channel: regulatory capital, dividends and payout, control and governance rights, ownership approvals, exit and listing, licensing and sanctions risk, compliance cost, competition. Base it only on the changes in this card; no new facts, numbers or dates. If the effect on the investor is small, say so plainly (for example "Limited impact: an internal reporting form; slightly higher compliance cost, no effect on capital or dividends").
 
 # When unsure
 `unknown` + list in `unknowns`. A card with honest unknowns is better than a guessed one.

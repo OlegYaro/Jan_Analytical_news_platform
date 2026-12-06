@@ -26,6 +26,10 @@ export interface DigestInput {
   countries: DigestCountry[]
   checked: { ok: number; total: number }
   failures: Array<{ code: string; nameRu: string; nameEn?: string; reason: string }>
+  /** «Проверка за период»: даты периода — в заголовке и теме письма. */
+  period?: { from: string; to: string }
+  /** Пользователь задал свою «точку зрения» (не PE-инвестора по умолчанию): заголовок колонки «почему важно» общий. */
+  customPerspective?: boolean
 }
 
 export interface DigestOutput {
@@ -103,6 +107,30 @@ interface Labels {
   linkNew: string
   forInfoHeading: string
   unverifiedHeading: string
+  headingPeriod: (from: string, to: string) => string
+  subjectPeriod: (from: string, to: string) => string
+  noChangesPeriod: (from: string, to: string) => string
+  nothingFound: string
+  colAct: string
+  colChanges: string
+  colDates: string
+  colLink: string
+  /** Колонка «почему важно»: custom — пользователь задал свою точку зрения вместо PE-инвестора. */
+  colWhy: (custom: boolean) => string
+  /** Подпись строки текстовой версии письма. */
+  whyLine: string
+  impHigh: string
+  impMedium: string
+  impUnverified: string
+  keyChanges: string
+  /** total — изменённых пунктов по счётчику акта; analysed — разобрано в карточке; sig/less/minor — по важности. */
+  totalChanges: (total: number, analysed: number, sig: number, less: number, minor: number) => string
+  published: (d: string) => string
+  dated: (d: string) => string
+  effectiveCell: (d: string) => string
+  linkAct: string
+  linkCurrentShort: string
+  linkNewShort: string
   checked: (ok: number, total: number) => string
   failed: string
   disclaimer: string
@@ -139,6 +167,30 @@ const RU: Labels = {
   linkNew: 'новая редакция',
   forInfoHeading: 'Для сведения',
   unverifiedHeading: '⚠ Не удалось проверить',
+  headingPeriod: (f, t) => `RegWatch — проверка за период ${f}–${t}`,
+  subjectPeriod: (f, t) => `RegWatch, период ${f}–${t}`,
+  noChangesPeriod: (f, t) => `RegWatch, период ${f}–${t}: изменений нет`,
+  nothingFound: 'За период изменений не найдено.',
+  colAct: '№ и название акта',
+  colChanges: 'Что меняется',
+  colDates: 'Опубликован / вступает',
+  colLink: 'Ссылка',
+  colWhy: (custom) => (custom ? 'Почему это важно для вас' : 'Почему это важно для PE-инвестора в местные банки'),
+  whyLine: 'Почему важно:',
+  impHigh: 'Высокая важность',
+  impMedium: 'Средняя важность',
+  impUnverified: 'Не удалось проверить',
+  keyChanges: 'Главное:',
+  totalChanges: (t, a, s, l, m) =>
+    t === a
+      ? `Всего изменений: ${t} — важных ${s}, менее важных ${l}, технических ${m}`
+      : `Изменённых пунктов: ${t}; из ${a} разобранных важных ${s}, менее важных ${l}, технических ${m}`,
+  published: (d) => `Опубл.: ${d}`,
+  dated: (d) => `Дата: ${d}`,
+  effectiveCell: (d) => `Вступает: ${d}`,
+  linkAct: 'Текст акта',
+  linkCurrentShort: 'Действующая ред.',
+  linkNewShort: 'Новая ред.',
   checked: (ok, total) => `Проверено ${ok} из ${total} стран`,
   failed: 'со сбоем: ',
   disclaimer: 'Не является юридической консультацией',
@@ -175,6 +227,30 @@ const EN: Labels = {
   linkNew: 'new version',
   forInfoHeading: 'For information',
   unverifiedHeading: '⚠ Could not be verified',
+  headingPeriod: (f, t) => `RegWatch — period check ${f}–${t}`,
+  subjectPeriod: (f, t) => `RegWatch, period ${f}–${t}`,
+  noChangesPeriod: (f, t) => `RegWatch, period ${f}–${t}: no changes`,
+  nothingFound: 'No changes found in the period.',
+  colAct: 'No. and title of the act',
+  colChanges: 'What changes',
+  colDates: 'Published / effective',
+  colLink: 'Link',
+  colWhy: (custom) => (custom ? 'Why it matters for you' : 'Why it matters for a PE investor in local banks'),
+  whyLine: 'Why it matters:',
+  impHigh: 'High importance',
+  impMedium: 'Medium importance',
+  impUnverified: 'Could not be verified',
+  keyChanges: 'Key changes:',
+  totalChanges: (t, a, s, l, m) =>
+    t === a
+      ? `Changes in total: ${t} — ${s} important, ${l} less important, ${m} technical`
+      : `Amended points: ${t}; of ${a} analysed, ${s} important, ${l} less important, ${m} technical`,
+  published: (d) => `Published: ${d}`,
+  dated: (d) => `Date: ${d}`,
+  effectiveCell: (d) => `Effective: ${d}`,
+  linkAct: 'Act text',
+  linkCurrentShort: 'Current version',
+  linkNewShort: 'New version',
   checked: (ok, total) => `Checked ${ok} of ${total} countries`,
   failed: 'failed: ',
   disclaimer: 'Not legal advice',
@@ -365,6 +441,29 @@ function topLines(card: Card): TopLine[] {
     .map((c) => ({ location: c.location, summary: c.summary_en, high: c.implementation_difficulty === 'high' }))
 }
 
+/**
+ * Почему акт важен для инвестора — английские фрагменты для колонки письма: why_it_matters карточки; в старых
+ * карточках поля нет — до двух разных причин значимости (significance_reason) значимых изменений, иначе одна
+ * причина менее значимого. Ничего нет — пустой список.
+ */
+export function whyFragments(card: Card): string[] {
+  const own = (card.why_it_matters ?? '').trim()
+  if (own) return [own]
+  const reasons = (sig: string, n: number): string[] =>
+    [...new Set(card.changes.filter((c) => c.significance === sig).map((c) => firstSentence(c.significance_reason ?? '')).filter(Boolean))].slice(0, n)
+  const sig = reasons('significant', 2)
+  return sig.length > 0 ? sig : reasons('less_significant', 1)
+}
+
+/**
+ * «Высокая важность»: есть важные изменения (top_changes или significant). Карточки нет — тоже высокая: акт признан
+ * существенным, а разобрать его не удалось — пусть стоит наверху.
+ */
+export function isHighImportance(card: Card | undefined): boolean {
+  if (!card) return true
+  return topLines(card).length > 0 || significanceCounts(card).n > 0
+}
+
 // ---------- блоки ----------
 
 function countsPhrase(c: DigestCountry, L: Labels): string {
@@ -403,6 +502,8 @@ function itemLines(item: ResultItem, card: Card | undefined, x: Ctx): Line[] {
     const loc = x.lang === 'en' ? t.location : locationRu(t.location)
     lines.push({ parts: [`🔴 ${loc} — ${x.tr(t.summary)}${t.high ? L.hard : ''}`], style: 'body' })
   }
+  const why = whyFragments(card).map((w) => x.tr(w))
+  if (why.length > 0) lines.push({ parts: [`${L.whyLine} ${why.join(' ')}`], style: 'body' })
   const l = card.links
   const links: Part[] = [L.read]
   const add = (label: string, url: string | undefined) => {
@@ -496,32 +597,182 @@ function renderText(lines: Line[]): string {
   return out.join('\n').replace(/\n{3,}/g, '\n\n') + '\n'
 }
 
-const STYLE: Record<Style, string> = {
-  country: 'margin:24px 0 6px;padding-top:12px;border-top:2px solid #ccc;font-size:17px;font-weight:bold;',
-  title: 'margin:10px 0 2px;font-size:16px;font-weight:bold;',
-  body: 'margin:2px 0;font-size:14px;line-height:1.4;',
-  bullet: 'margin:3px 0 3px 8px;font-size:14px;line-height:1.4;',
-  heading: 'margin:12px 0 2px;font-size:14px;font-weight:bold;',
-  muted: 'margin:4px 0;font-size:12px;color:#666;line-height:1.4;',
-  warn: 'margin:2px 0;font-size:14px;color:#b45309;',
+// ---------- HTML: таблица на страну ----------
+// Колонки: № и название акта · что меняется · почему важно для инвестора · опубликован / вступает · ссылка.
+// Письмо во всю ширину окна почты (до LETTER_MAX_WIDTH): узкая колонка оставляла широкие поля по бокам.
+
+/** Наибольшая ширина письма; уже — на телефоне (width:100%). */
+export const LETTER_MAX_WIDTH = 1100
+
+type Tone = 'strong' | 'warn' | 'muted' | 'plain' | 'pillHigh' | 'pillMid' | 'pillInfo' | 'pillWarn'
+interface CellLine {
+  parts: Part[]
+  tone?: Tone
+}
+/** Колонки: акт · что меняется · почему важно (плашка важности + объяснение) · даты · ссылки. */
+type Row = [CellLine[], CellLine[], CellLine[], CellLine[], CellLine[]]
+
+const PILL = 'display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;'
+const TONE: Record<Tone, string> = {
+  strong: 'font-weight:600;',
+  warn: 'color:#b45309;',
+  muted: 'color:#555;font-size:12px;',
+  plain: '',
+  // Плашки важности: слово на цветном фоне вместо значков.
+  pillHigh: `${PILL}background:#fde2e1;color:#991b1b;`,
+  pillMid: `${PILL}background:#fdecc8;color:#92400e;`,
+  pillInfo: `${PILL}background:#e8eaed;color:#374151;`,
+  pillWarn: `${PILL}background:#fef3c7;color:#92400e;`,
 }
 
-function renderHtml(lines: Line[], heading: string, lang: DigestLang): string {
-  const body = lines
-    .map((ln) => {
-      const inner = ln.parts
-        .map((p) => (typeof p === 'string' ? esc(p) : `<a href="${esc(p.href)}" style="color:#1a56b0;word-break:break-all;">${esc(p.t)}</a>`))
-        .join('')
-      return `<p style="${STYLE[ln.style]}">${inner}</p>`
+function partsHtml(parts: Part[]): string {
+  return parts
+    .map((p) => (typeof p === 'string' ? esc(p) : `<a href="${esc(p.href)}" style="color:#1a56b0;">${esc(p.t)}</a>`))
+    .join('')
+}
+
+/** Ссылка с короткой подписью; не http(s) — адрес текстом (без href). */
+function linkLine(label: string, url: string | undefined): CellLine | null {
+  const u = (url ?? '').trim()
+  if (!u || u === 'unknown') return null
+  const href = safeHref(u)
+  return { parts: [href ? { t: label, href } : `${label}: ${u}`] }
+}
+
+/** Первое предложение (до 220 знаков, по границе слова с «…»): длинное описание изменения → строка письма. */
+export function firstSentence(s: string, max = 220): string {
+  const t = s.replace(/\s+/g, ' ').trim()
+  const m = /^.+?[.;](?=\s+[A-ZА-ЯЁ(])/u.exec(t)
+  const first = (m ? m[0] : t).replace(/;$/, '.')
+  if (first.length <= max) return first
+  const cut = first.slice(0, max)
+  return cut.slice(0, Math.max(cut.lastIndexOf(' '), 1)).replace(/[,;:\s]+$/, '') + '…'
+}
+
+function materialRow(item: ResultItem, card: Card | undefined, x: Ctx): Row {
+  const { L } = x
+  if (!card) {
+    return [
+      [{ parts: [x.tr(item.title_en || item.key)], tone: 'strong' }],
+      [{ parts: [L.noCard], tone: 'warn' }],
+      [{ parts: [L.impHigh], tone: 'pillHigh' }],
+      [{ parts: ['—'] }],
+      [{ parts: ['—'] }],
+    ]
+  }
+  const title = x.lang === 'en' ? headlineEn(card) || L.notFound : (dictHeadlineRu(card) ?? x.tr(headlineEn(card) || RU.notFound))
+  // «Что за акт»: изменяемое положение или «новый акт» — к реквизитам, а не к сути изменений.
+  const base = factValue(card.amends.base_act_number)
+  const act: CellLine[] = [
+    { parts: [title], tone: 'strong' },
+    { parts: [requisitesFor(card, x)], tone: 'muted' },
+    { parts: [base ? L.amends(base) : L.newAct], tone: 'muted' },
+  ]
+  if (item.kind === 'update') act.push({ parts: [L.update(fmtDate(item.first_reported_at, L))], tone: 'warn' })
+  if (!item.confirmed) act.push({ parts: [L.unconfirmed(item.disputed_fields)], tone: 'warn' })
+
+  // Суть словами, без значков: главное списком, внизу — сколько всего изменений. Важность — в колонке «почему важно».
+  const top = topLines(card)
+  const sig = significanceCounts(card)
+  const high = isHighImportance(card)
+  const why: CellLine[] = [{ parts: [high ? L.impHigh : L.impMedium], tone: high ? 'pillHigh' : 'pillMid' }]
+  for (const w of whyFragments(card)) why.push({ parts: [x.tr(w)] })
+  const changes: CellLine[] = []
+  const bullet = (location: string, summary: string, hard: boolean): CellLine => {
+    const loc = x.lang === 'en' ? location : locationRu(location)
+    return { parts: [`• ${x.tr(summary)} (${loc})${hard ? L.hard : ''}`] }
+  }
+  const key = top.length > 0
+    ? top.map((t) => bullet(t.location, t.summary, t.high))
+    : // Важных нет — суть всё равно нужна: до двух менее важных изменений. Их описания полные (не краткие
+      // top_changes), поэтому в письме — первое предложение; целиком — в подробном отчёте.
+      card.changes
+        .filter((ch) => ch.significance === 'less_significant')
+        .slice(0, 2)
+        .map((c) => bullet(c.location, firstSentence(c.summary_en), c.implementation_difficulty === 'high'))
+  if (key.length > 0) changes.push({ parts: [L.keyChanges], tone: 'strong' }, ...key)
+  if (base && card.changes.length > 0) {
+    const total = typeof card.change_count?.annex_items?.value === 'number' ? card.change_count.annex_items.value : card.changes.length
+    changes.push({ parts: [L.totalChanges(total, card.changes.length, sig.n, sig.l, sig.z)], tone: 'muted' })
+  }
+
+  const a = card.act
+  const pub = factValue(a.publication_date)
+  const eff = factValue(a.effective_date)
+  const tp = factValue(a.transition_period.exists)
+  const dates: CellLine[] = [
+    { parts: [L.published(pub ? fmtDate(pub, L) : L.notFound)] },
+    { parts: [L.effectiveCell(eff ? fmtDate(eff, L) : L.notFound)], tone: 'strong' },
+    { parts: [tp === 'yes' ? L.tpYes : tp === 'no' ? L.tpNo : L.tpUnknown], tone: 'muted' },
+  ]
+
+  const links = [
+    linkLine(L.linkAct, card.links?.amending_act),
+    linkLine(L.linkCurrentShort, card.links?.current_version),
+    linkLine(L.linkNewShort, card.links?.version_on_effective_date),
+  ].filter((l): l is CellLine => l !== null)
+  return [act, changes.length ? changes : [{ parts: ['—'] }], why, dates, links.length ? links : [{ parts: [L.notFound], tone: 'muted' }]]
+}
+
+function infoRow(f: ForInfoItem, x: Ctx): Row {
+  const { L } = x
+  const topic = forInfoTopic(f)
+  const issuer = inLetterLang(f.issuer, f.issuer_en, x)
+  const act: CellLine[] = [{ parts: [inLetterLang(f.title_original, f.title_en, x)], tone: 'strong' }]
+  if (issuer) act.push({ parts: [issuer], tone: 'muted' })
+  const link = linkLine(L.linkAct, f.url)
+  return [
+    act,
+    [{ parts: [topic ? x.tr(topic) : '—'] }],
+    [{ parts: [L.forInfoHeading], tone: 'pillInfo' }],
+    [{ parts: [f.date ? L.dated(fmtDate(f.date, L)) : '—'] }],
+    [link ?? { parts: [L.notFound], tone: 'muted' }],
+  ]
+}
+
+function unverifiedRow(u: UnverifiedItem, x: Ctx): Row {
+  const { L } = x
+  const issuer = inLetterLang(u.issuer, u.issuer_en, x)
+  const act: CellLine[] = [{ parts: [inLetterLang(u.title_original, u.title_en, x)], tone: 'strong' }]
+  if (issuer) act.push({ parts: [issuer], tone: 'muted' })
+  const link = linkLine(L.linkAct, u.url)
+  return [
+    act,
+    [{ parts: [unverifiedReason(u, x)] }],
+    [{ parts: [L.impUnverified], tone: 'pillWarn' }],
+    [{ parts: [u.date ? L.dated(fmtDate(u.date, L)) : '—'] }],
+    [link ?? { parts: [L.notFound], tone: 'muted' }],
+  ]
+}
+
+const CELL = 'padding:8px 10px;border:1px solid #e3e5e8;vertical-align:top;text-align:left;font-size:13px;line-height:1.45;'
+const COL_WIDTHS = ['21%', '33%', '24%', '11%', '11%']
+
+function tableHtml(rows: Row[], L: Labels, customPerspective: boolean): string {
+  const head = [L.colAct, L.colChanges, L.colWhy(customPerspective), L.colDates, L.colLink]
+    .map((h, i) => `<th style="${CELL}width:${COL_WIDTHS[i]};background:#f3f4f6;font-weight:600;">${esc(h)}</th>`)
+    .join('')
+  const body = rows
+    .map((r) => {
+      const tds = r.map((cell) => `<td style="${CELL}">${cell.map((l) => `<div style="margin:0 0 4px;${TONE[l.tone ?? 'plain']}">${partsHtml(l.parts)}</div>`).join('')}</td>`)
+      return `<tr>${tds.join('')}</tr>`
     })
     .join('\n')
+  return (
+    '<table cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;margin:6px 0 20px;">\n' +
+    `<thead><tr>${head}</tr></thead>\n<tbody>\n${body}\n</tbody></table>`
+  )
+}
+
+/** Обёртка письма: во всю ширину окна почты, без серого фона. */
+export function letterShell(heading: string, lang: DigestLang, inner: string): string {
   return (
     `<!doctype html>\n<html lang="${lang}"><head><meta charset="utf-8">` +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
     `<title>${esc(heading)}</title></head>\n` +
-    '<body style="margin:0;padding:0;background:#f4f4f4;">' +
-    '<div style="max-width:640px;margin:0 auto;padding:16px;background:#ffffff;font-family:-apple-system,Helvetica,Arial,sans-serif;color:#111;">\n' +
-    `<h1 style="margin:0 0 8px;font-size:20px;">${esc(heading)}</h1>\n${body}\n</div></body></html>`
+    '<body style="margin:0;padding:0;background:#ffffff;">' +
+    `<div style="max-width:${LETTER_MAX_WIDTH}px;width:100%;margin:0;padding:8px 4px;box-sizing:border-box;font-family:-apple-system,Helvetica,Arial,sans-serif;color:#111;">\n` +
+    `<h1 style="margin:0 0 10px;font-size:20px;">${esc(heading)}</h1>\n${inner}\n</div></body></html>`
   )
 }
 
@@ -531,25 +782,44 @@ export function buildDigest(input: DigestInput, opts?: DigestOptions): DigestOut
   const shown = input.countries.filter(hasFindings)
   const hasContent = shown.length > 0
   const lines: Line[] = []
+  const blocks: string[] = []
   let unofficial = false
 
   for (const c of shown) {
+    // Текстовая версия — список (таблица в простом тексте не читается); HTML — таблица. Строки текста строятся
+    // первыми: collectTranslatable отдаёт фрагменты в порядке текста письма.
+    const rows: Row[] = []
     lines.push({ parts: [summaryLine(c, x)], style: 'country' })
-    for (const item of c.result.items) {
+    // Сначала «Высокая важность», затем «Средняя»; внутри уровня — прежний порядок (сортировка устойчивая).
+    const items = [...c.result.items].sort((a, b) => Number(isHighImportance(c.cards[b.candidate_id])) - Number(isHighImportance(c.cards[a.candidate_id])))
+    for (const item of items) {
       const card = c.cards[item.candidate_id]
       if (card && card.act.official_russian_text !== 'yes') unofficial = true
       lines.push(...itemLines(item, card, x))
+      rows.push(materialRow(item, card, x))
     }
     const info = c.result.for_information ?? []
     if (info.length > 0) {
       lines.push({ parts: [L.forInfoHeading], style: 'heading' })
-      for (const f of info) lines.push(infoLine(f, x))
+      for (const f of info) {
+        lines.push(infoLine(f, x))
+        rows.push(infoRow(f, x))
+      }
     }
     const unv = c.result.unverified ?? []
     if (unv.length > 0) {
       lines.push({ parts: [L.unverifiedHeading], style: 'heading' })
-      for (const u of unv) lines.push(unverifiedLine(u, x))
+      for (const u of unv) {
+        lines.push(unverifiedLine(u, x))
+        rows.push(unverifiedRow(u, x))
+      }
     }
+    blocks.push(`<h2 style="margin:18px 0 4px;font-size:17px;">${esc(summaryLine(c, x))}</h2>\n${tableHtml(rows, L, input.customPerspective === true)}`)
+  }
+  const period = input.period ? { from: fmtDate(input.period.from, L), to: fmtDate(input.period.to, L) } : null
+  if (!hasContent && period) {
+    lines.push({ parts: [L.nothingFound], style: 'body' })
+    blocks.push(`<p style="margin:8px 0;font-size:14px;">${esc(L.nothingFound)}</p>`)
   }
 
   const foot: string[] = [L.checked(input.checked.ok, input.checked.total)]
@@ -562,11 +832,18 @@ export function buildDigest(input: DigestInput, opts?: DigestOptions): DigestOut
   if (unofficial && x.lang === 'ru') foot.push(L.unofficial)
   foot.push(L.details)
   lines.push({ parts: [foot.join(' · ')], style: 'muted' })
+  blocks.push(`<p style="margin:12px 0 4px;font-size:12px;color:#666;line-height:1.4;">${esc(foot.join(' · '))}</p>`)
 
-  const heading = L.heading(fmtDate(input.date, L))
-  const subject = hasContent ? subjectFor(shown, L) : L.noChanges
+  const heading = period ? L.headingPeriod(period.from, period.to) : L.heading(fmtDate(input.date, L))
+  const subject = hasContent
+    ? period
+      ? `${L.subjectPeriod(period.from, period.to)}: ${shown.map((c) => `${c.code} — ${countsPhrase(c, L)}`).join(', ')}`
+      : subjectFor(shown, L)
+    : period
+      ? L.noChangesPeriod(period.from, period.to)
+      : L.noChanges
   const text = `${heading}\n\n` + renderText(lines)
-  return { subject, html: renderHtml(lines, heading, x.lang), text, hasContent }
+  return { subject, html: letterShell(heading, x.lang, blocks.join('\n')), text, hasContent }
 }
 
 /**
